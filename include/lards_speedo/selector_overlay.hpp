@@ -9,7 +9,7 @@ struct SelectorRow {
 };
 struct UiSnapshot {
     unsigned x_percent=95,y_percent=85,scale_percent=100,opacity_percent=100;
-    bool selector_open=false;
+    bool selector_open=false,moving=false;
     static constexpr std::size_t visible_rows=8;
     std::array<SelectorRow,visible_rows> rows{};
     std::size_t count=0,first=0,total=0;
@@ -26,6 +26,7 @@ inline UiSnapshot make_ui_snapshot(const Controls& controls,const Preferences& p
     UiSnapshot result;
     result.x_percent=p.x_percent;result.y_percent=p.y_percent;
     result.scale_percent=p.scale_percent;result.opacity_percent=p.opacity_percent;
+    result.moving=controls.moving();
     if(!controls.selector_open())return result;
     const auto& choices=controls.choices();
     const auto selected=controls.highlighted();
