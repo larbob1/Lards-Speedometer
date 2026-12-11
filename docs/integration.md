@@ -14,3 +14,11 @@ The core and draw-command layout are independent of the host. No live adapter is
 - Layout coordinates use a 200 x 120 logical canvas. Text x/y are center anchors; rectangles use top-left and width/height; lines use endpoints; arcs use center, radius and start/end degrees in screen coordinates. RGBA is packed high byte red, low byte alpha.
 - Keep allocation, logging and resource creation off the steady-state render path. Rebuild layout only when display data changes.
 - Run controlled baseline/overlay-on comparisons on the same scene, with frame generation state held constant. Report median FPS, frame-time percentiles and uncertainty. Target <1% FPS reduction and <0.2 ms render overhead; neither is verified yet.
+
+## Designer-independent runtime acceptance gate
+- Build and package the mod without SPEEDO_BUILD_DESIGNER or Qt; verify runtime binaries have no Qt dependency.
+- Built-in presets work with no theme directory or designer installed.
+- Users can place a .speedo file in a mod-owned themes directory and select it using the mod's own settings interface. A refresh/import action must be independent of the designer; no external app or network service is needed.
+- Discover and parse bounded files on a control path, not the render callback. Reject malformed files and unsafe paths, retain the current valid theme on failure, and provide a built-in fallback when a saved custom theme is missing.
+- Persist the selected theme and reload on startup; no original game files or saves are changed.
+- Test the entire flow on a clean installation without the designer, including restart, invalid import, switching back to a built-in preset, Windows and Proton. Ship the designer separately.
