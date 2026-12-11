@@ -1,0 +1,8 @@
+# Example user-created theme, format version 1.
+version 1
+max_mph 200
+text 100 20 12 39d9ffff LARD CUSTOM
+speed 100 55 48 ffffffff
+unit 100 82 12 b4bdcaff
+rect 20 98 160 8 303945ff
+bar 20 98 160 8 39d9ffff
