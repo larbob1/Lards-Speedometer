@@ -1,6 +1,7 @@
 #pragma once
 #include "controls.hpp"
 #include <atomic>
+#include <cstdint>
 #include <mutex>
 
 namespace lards_speedo {
@@ -11,39 +12,37 @@ class InputQueue {
 public:
     static constexpr unsigned capacity=64;
     bool push(ControlKey key) noexcept {
-        if(key==ControlKey::focus_lost){
-            reset_.store(true,std::memory_order_release);return true;
-        }
+        if(key==ControlKey::focus_lost){request_reset();return true;}
         if(recovering())return false;
         try{
             std::unique_lock<std::mutex> lock(mutex_,std::try_to_lock);
-            if(!lock.owns_lock()||count_>=capacity-1){
-                reset_.store(true,std::memory_order_release);return false;
-            }
+            if(!lock.owns_lock()||count_>=capacity-1){request_reset();return false;}
             if(recovering())return false;
             keys_[count_++]=key;
             return true;
-        }catch(...){
-            reset_.store(true,std::memory_order_release);return false;
-        }
+        }catch(...){request_reset();return false;}
     }
-    bool reset_pending() const noexcept {
-        return reset_.load(std::memory_order_acquire);
+    std::uint64_t reset_epoch() const noexcept {
+        return requested_.load(std::memory_order_acquire);
     }
-    // Stay inhibited throughout reset handling, not just until dequeue.
+    // Read completion first: a request cannot disappear between dequeue
+    // and handler completion. A later request remains pending even when
+    // the consumer acknowledges its earlier snapshot.
     bool recovering() const noexcept {
-        return reset_pending()||handling_reset_.load(std::memory_order_acquire);
+        const auto done=completed_.load(std::memory_order_acquire);
+        return reset_epoch()!=done;
     }
+    bool reset_pending() const noexcept {return recovering();}
     template<class Handle>
     void drain(Handle&& handle){
         std::array<ControlKey,capacity> batch{};
         unsigned count=0;
+        std::uint64_t epoch=0;
         bool reset=false;
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            handling_reset_.store(true,std::memory_order_release);
-            reset=reset_.exchange(false,std::memory_order_acq_rel);
-            if(!reset)handling_reset_.store(false,std::memory_order_release);
+            epoch=reset_epoch();
+            reset=epoch!=completed_.load(std::memory_order_relaxed);
             if(!reset){
                 count=count_;
                 std::copy_n(keys_.begin(),count,batch.begin());
@@ -51,19 +50,22 @@ public:
             count_=0;
         }
         if(reset){
-            try{handle(ControlKey::focus_lost);}
-            catch(...){reset_.store(true,std::memory_order_release);handling_reset_.store(false,std::memory_order_release);throw;}
-            handling_reset_.store(false,std::memory_order_release);return;
+            // An exception leaves recovery pending; never acknowledge a
+            // reset that did not finish. Only the consumer writes completed_.
+            handle(ControlKey::focus_lost);
+            completed_.store(epoch,std::memory_order_release);
+            return;
         }
         for(unsigned i=0;i<count;++i){
-            if(reset_pending())return;
+            if(recovering())return;
             handle(batch[i]);
         }
     }
 private:
+    void request_reset() noexcept {requested_.fetch_add(1,std::memory_order_acq_rel);}
     std::mutex mutex_;
     std::array<ControlKey,capacity> keys_{};
     unsigned count_=0;
-    std::atomic<bool> reset_{false},handling_reset_{false};
+    std::atomic<std::uint64_t> requested_{0},completed_{0};
 };
 }
