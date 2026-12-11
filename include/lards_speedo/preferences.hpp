@@ -1,5 +1,7 @@
 #pragma once
 #include "render.hpp"
+#include "theme_filename.hpp"
+#include <utility>
 #include <charconv>
 #include <string>
 #include <string_view>
@@ -10,13 +12,15 @@ struct Preferences {
     Settings display{};
     unsigned x_percent=95, y_percent=85;
     unsigned scale_percent=100, opacity_percent=100;
+    std::string custom_filename; // empty selects the built-in fallback
 };
 inline bool valid_preferences(const Preferences& p) noexcept {
     return (p.display.unit==Unit::mph || p.display.unit==Unit::kmh) &&
         (p.display.theme==Theme::minimal || p.display.theme==Theme::digital_sport ||
          p.display.theme==Theme::classic_analog || p.display.theme==Theme::vice_neon) &&
         p.x_percent<=100 && p.y_percent<=100 &&
-        p.scale_percent>=25 && p.scale_percent<=200 && p.opacity_percent<=100;
+        p.scale_percent>=25 && p.scale_percent<=200 && p.opacity_percent<=100 &&
+        (p.custom_filename.empty() || valid_theme_filename(p.custom_filename));
 }
 // Percentages anchor the 200x120 logical canvas within the available space.
 inline Viewport viewport_for(const Preferences& p,float width,float height) noexcept {
@@ -48,7 +52,7 @@ inline bool parse_unsigned(std::string_view s,unsigned& value) noexcept {
 }
 // Strict, bounded versioned key/value format; no partial updates on failure.
 // Missing optional keys take defaults. Unknown/duplicate keys are rejected.
-inline bool parse_preferences(std::string_view input,Preferences& output) noexcept {
+inline bool parse_preferences(std::string_view input,Preferences& output) {
     if(input.size()>4096)return false;
     Preferences candidate;
     unsigned seen=0;
@@ -76,12 +80,17 @@ inline bool parse_preferences(std::string_view input,Preferences& output) noexce
         else if(key=="y_percent"){bit=32;if(!parse_unsigned(value,candidate.y_percent))return false;}
         else if(key=="scale_percent"){bit=64;if(!parse_unsigned(value,candidate.scale_percent))return false;}
         else if(key=="opacity_percent"){bit=128;if(!parse_unsigned(value,candidate.opacity_percent))return false;}
+        else if(key=="custom_theme"){
+            bit=256;
+            if(!value.empty()&&!valid_theme_filename(value))return false;
+            candidate.custom_filename.assign(value);
+        }
         else return false;
         if(seen&bit)return false;
         seen|=bit;
     }
     if(!(seen&1)||!valid_preferences(candidate))return false;
-    output=candidate;
+    output=std::move(candidate);
     return true;
 }
 // Call outside the render callback. Empty result indicates invalid settings.
@@ -97,6 +106,7 @@ inline std::string serialize_preferences(const Preferences& p) {
     out+="\ny_percent="+std::to_string(p.y_percent);
     out+="\nscale_percent="+std::to_string(p.scale_percent);
     out+="\nopacity_percent="+std::to_string(p.opacity_percent)+"\n";
+    if(!p.custom_filename.empty())out+="custom_theme="+p.custom_filename+"\n";
     return out;
 }
 } // namespace lards_speedo
