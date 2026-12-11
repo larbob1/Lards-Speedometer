@@ -10,6 +10,10 @@ Current model features:
 - Preview simulated speed in either unit using the exact runtime layout generator.
 - Export a portable .speedo document.
 
+## Optional tool only
+
+The designer is exclusively for creating and editing themes. Players who use built-in designs or import downloaded .speedo files must not need to install, launch or configure it. The mod owns theme discovery, validation, selection and persistence independently. Ship the designer as a separate optional download, never as a runtime dependency.
+
 ## Experimental Qt 6 frontend
 
 The optional desktop frontend now has a layer list, properties inspector, color dialog, clipped canvas, selected-layer anchor dragging, range controls, undo/redo and simulated speed. Dragging the selected anchor commits one edit on release. Import uses a bounded read; export uses QSaveFile without direct-write fallback. Qt is not a dependency of the game runtime.
