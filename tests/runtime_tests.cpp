@@ -31,7 +31,7 @@ int main(){
     key=runtime.key(ControlKey::f11);
     check(key.refresh==CatalogStatus::ok,"opening discovers new theme");
     auto frame=runtime.frame(now,1920,1080);
-    check(frame.ui.selector_open&&frame.ui.count==5,"selector published");
+    check(frame.ui_current&&frame.ui.selector_open&&frame.ui.count==5,"selector published");
     runtime.key(ControlKey::down);runtime.key(ControlKey::down);
     check(runtime.frame(now,1920,1080).ui.rows[4].highlighted,"highlight published");
     key=runtime.key(ControlKey::enter);
@@ -42,6 +42,7 @@ int main(){
     startup=restarted.initialize();
     restarted.tick(now,sample);
     check(startup.config==ConfigResult::ok&&startup.selection==SelectionResult::applied,"restart");
+    check(restarted.frame(now,1920,1080).ui_current,"fresh runtime UI");
     check(restarted.frame(now,1920,1080).ui.x_percent==94&&std::string_view(restarted.frame(now,1920,1080).layout.commands[1].label.data())=="COMMUNITY","restored theme and position");
     fs::remove(root/"themes"/"Community.speedo");
     Runtime missing(root);
@@ -53,6 +54,8 @@ int main(){
     missing.key(ControlKey::f4);missing.key(ControlKey::right);
     key=missing.key(ControlKey::focus_lost);
     check(key.save_attempted&&!key.saved,"failed save reported");
+    const auto recovered=missing.frame(now,1920,1080);
+    check(recovered.ui_current&&!recovered.ui.moving&&!recovered.ui.selector_open,"focus loss publishes closed current UI even after failed save");
     fs::remove(root/"speedo.conf");
     check(missing.flush(),"retry succeeds");
     Preferences saved;
