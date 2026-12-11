@@ -2,7 +2,7 @@
 
 A free, open-source speedometer for GTA VI story mode. Designed for Windows and Proton.
 
-**Experimental:** Compiled successfully; gameplay compatibility and performance are not yet verified.
+**Experimental:** Automated tests, SDK compilation and package integrity checks pass. Gameplay compatibility and performance are not yet verified. The designer and ModLard are not required to run the mod or import custom speedometers.
 
 ## Features
 - Four built-in speedometers: Digital Sport, Classic Analog, Minimal and Vice Neon.
@@ -11,7 +11,7 @@ A free, open-source speedometer for GTA VI story mode. Designed for Windows and 
 - Automatic settings saving and hiding when on foot.
 
 ## Install
-1. Download the experimental ZIP from [GitHub Actions](https://github.com/larbob1/Lards-Speedometer-/actions).
+1. Download the experimental mod from the [verified candidate list](docs/experimental-validation.md). GitHub Actions may wrap the inner ZIP in a second archive.
 2. Extract the `lards-speedo` folder into your compatible ModSDK host's mods directory.
 3. Verify compatibility before enabling the mod through the host, then launch story mode.
 
@@ -22,12 +22,12 @@ Requires a compatible ModSDK 1.6 host and game build `1794606036`. The experimen
 | --- | --- |
 | F4 | Enter movement mode |
 | Arrow keys | Move speedometer |
-| F4 again | Save position |
+| F4 again / Escape while moving | Finish movement and save changes |
 | F11 | Open speedometer list |
 | Up / Down + Enter | Select and save |
-| Escape / F11 | Close list |
+| Escape / F11 while selecting | Close list without changing theme |
 
-Change units, size and opacity in `speedo.conf`.
+To configure units, size or opacity before the first launch, copy `speedo.conf.example` to `speedo.conf` inside the mod folder. Edit with the host closed. If no config exists, the mod uses defaults and creates a config after an explicit changed-position save or theme selection. Opening F11 or losing focus also finishes active movement and saves any changed position.
 
 ## Import speedometers
 1. Copy a downloaded `.speedo` file into `lards-speedo/themes/`. Use a name such as `My-Speedometer.speedo` (letters, numbers, hyphens or underscores).
