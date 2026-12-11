@@ -84,6 +84,6 @@ void render_selector(const UiSnapshot& ui,float width,float height,Sink& sink){
             sink.rectangle(x+pad*scale,y+top*scale,w-2*pad*scale,(base_row-3)*scale,0x24546bffu);
         text(top+base_row*0.5f,17,0xffffffffu,ui.rows[i].label.data());
     }
-    text(base_height-footer*0.5f,14,0xb4bdcaffu,"Up/Down: Navigate   Enter: Select   F2/Esc: Close");
+    text(base_height-footer*0.5f,14,0xb4bdcaffu,"Up/Down: Navigate   Enter: Select   F11/Esc: Close");
 }
 } // namespace lards_speedo
