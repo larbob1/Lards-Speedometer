@@ -82,7 +82,8 @@ void on_draw(void* user){
             };
             key(ImGuiKey_UpArrow,ControlKey::up);key(ImGuiKey_DownArrow,ControlKey::down);
             key(ImGuiKey_LeftArrow,ControlKey::left);key(ImGuiKey_RightArrow,ControlKey::right);
-            if(frame.ui.selector_open){key(ImGuiKey_Enter,ControlKey::enter);key(ImGuiKey_Escape,ControlKey::escape);}
+            key(ImGuiKey_Escape,ControlKey::escape); // emergency exit from either modal
+            if(frame.ui.selector_open)key(ImGuiKey_Enter,ControlKey::enter);
         }
         draw_imgui(frame.layout,frame.viewport);
         draw_selector_imgui(frame.ui,io.DisplaySize.x,io.DisplaySize.y);
