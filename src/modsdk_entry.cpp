@@ -23,6 +23,8 @@ struct State {
     std::atomic<std::int64_t> heartbeat{-1};
     bool captured=false; // presentation thread only
     bool reset_sent=false;
+    bool await_closed_ui=false; // presentation thread only
+    std::atomic<bool> input_allowed{false};
     void capture(bool want) noexcept {
         if(want!=captured){api->overlay_capture_input(self,want?1:0);captured=want;}
     }
@@ -34,7 +36,7 @@ struct State {
 std::unique_ptr<State> state;
 void on_key(void* user,std::uint32_t vk,std::uint32_t modifiers){
     auto& s=*static_cast<State*>(user);
-    if(!s.ready.load(std::memory_order_acquire)||modifiers)return;
+    if(!s.ready.load(std::memory_order_acquire)||!s.input_allowed.load(std::memory_order_acquire)||modifiers)return;
     if(vk==0x73)s.enqueue(ControlKey::f4);
     if(vk==0x7a)s.enqueue(ControlKey::f11);
 }
@@ -60,12 +62,16 @@ void on_draw(void* user){
         const auto beat=s.heartbeat.load(std::memory_order_acquire);
         const auto now=milliseconds();
         if(!s.ready.load(std::memory_order_acquire)||beat<0||now-beat>500||!ImGui::GetCurrentContext()){
+            s.input_allowed.store(false,std::memory_order_release);
+            s.await_closed_ui=true;
             s.capture(false);
             if(!s.reset_sent){s.enqueue(ControlKey::focus_lost);s.reset_sent=true;}
             return;
         }
         const auto& io=ImGui::GetIO();
         if(io.AppFocusLost){
+            s.input_allowed.store(false,std::memory_order_release);
+            s.await_closed_ui=true;
             s.capture(false);
             if(!s.reset_sent){s.enqueue(ControlKey::focus_lost);s.reset_sent=true;}
             return;
@@ -73,6 +79,20 @@ void on_draw(void* user){
         s.reset_sent=false;
         const auto frame=s.runtime.frame(Clock::now(),io.DisplaySize.x,io.DisplaySize.y);
         const bool modal=frame.ui.moving||frame.ui.selector_open;
+        if(s.input.recovering())s.await_closed_ui=true;
+        if(s.await_closed_ui){
+            s.input_allowed.store(false,std::memory_order_release);
+            s.capture(false);
+            // Do not trust an old mailbox snapshot after focus loss. A
+            // completed reset AND a closed UI must be observed first.
+            if(!s.input.recovering()&&!modal){
+                s.await_closed_ui=false;
+                s.input_allowed.store(true,std::memory_order_release);
+            }
+            draw_imgui(frame.layout,frame.viewport);
+            return;
+        }
+        s.input_allowed.store(true,std::memory_order_release);
         s.capture(modal);
         // Use the host's captured ImGui input only while this mod's UI is open.
         // Do not claim arrow keys globally or poll the OS.
@@ -88,6 +108,7 @@ void on_draw(void* user){
         draw_imgui(frame.layout,frame.viewport);
         draw_selector_imgui(frame.ui,io.DisplaySize.x,io.DisplaySize.y);
     }catch(...){
+        s.input_allowed.store(false,std::memory_order_release);
         s.capture(false);
         s.ready.store(false,std::memory_order_release);
     }
@@ -106,6 +127,8 @@ MODSDK_EXPORT int modsdk_mod_load(const modsdk_api* api,modsdk_mod* self){
     const auto* root=api->mod_dir(self);
     if(!root||!*root)return 1;
     try{
+        // Do not replace callback-owned state on an unexpected second load.
+        if(state)return 1;
         state=std::make_unique<State>(api,self,root);
         auto& s=*state;
         if(!s.speed.initialize(api,self)){s.log(MODSDK_LOG_ERROR,"Native signatures unavailable");return 1;}
