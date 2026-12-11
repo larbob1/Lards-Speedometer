@@ -74,10 +74,29 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed' }
           if (!(Test-Path "$stage/platforms/qwindows.dll")) { throw 'Missing Windows platform plugin' }
           if (!(Test-Path "$stage/Qt6Widgets.dll")) { throw 'Missing Qt Widgets DLL' }
-          $env:QT_QPA_PLATFORM = 'offscreen'
-          $env:QT_PLUGIN_PATH = "$stage"
+          # The deployment tool selects qwindows by default, not the test-only
+          # offscreen platform. Copy the exact matching Qt plugin explicitly.
+          Copy-Item "$env:QT_ROOT_DIR/plugins/platforms/qoffscreen.dll" "$stage/platforms/" -ErrorAction Stop
+          if (!(Test-Path "$stage/platforms/qoffscreen.dll")) { throw 'Missing offscreen test plugin' }
+          # Avoid accidentally loading Qt DLLs/plugins from the SDK installation.
+          $env:PATH = "$stage;$env:SystemRoot/System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
+          Remove-Item Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
           $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$stage/platforms"
-          $process = Start-Process -FilePath "$stage/speedo_designer.exe" -ArgumentList '--smoke-test' -WorkingDirectory $stage -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw 'Staged GUI smoke test failed' }
+          $env:QT_DEBUG_PLUGINS = '1'
+          foreach ($platform in @('offscreen', 'windows')) {
+            $env:QT_QPA_PLATFORM = $platform
+            $stderr = Join-Path $env:RUNNER_TEMP "speedo-$platform-stderr.txt"
+            $stdout = Join-Path $env:RUNNER_TEMP "speedo-$platform-stdout.txt"
+            $process = Start-Process -FilePath "$stage/speedo_designer.exe" -ArgumentList '--smoke-test' -WorkingDirectory $stage -RedirectStandardError $stderr -RedirectStandardOutput $stdout -PassThru
+            if (!$process.WaitForExit(30000)) {
+              $process.Kill()
+              throw "Staged $platform smoke test timed out"
+            }
+            $process.Refresh()
+            Get-Content $stderr -ErrorAction SilentlyContinue
+            Get-Content $stdout -ErrorAction SilentlyContinue
+            if ($process.ExitCode -ne 0) { throw "Staged $platform smoke test failed: $($process.ExitCode)" }
+          }
       # Do not redistribute the Qt runtime until its redistribution obligations
       # have been reviewed. The staged Windows bundle is CI-only for now.
