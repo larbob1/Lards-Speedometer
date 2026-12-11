@@ -2,7 +2,7 @@
 
 The designer uses dynamically linked Qt 6 Widgets. The mod itself does not depend on Qt.
 
-Linux packages use system Qt libraries. Windows staged runtime bundles remain CI-only until distribution review is complete.
+Linux packages use system Qt libraries. Windows staged runtime bundles remain CI-only until distribution review is complete. An executable-only experimental artifact is configured, requiring the user to supply matching Qt and VC++ runtimes separately. It includes our MIT license and build provenance, but does not establish compliance for any future Qt bundle. Staged Windows offscreen and native startup passed run 48847002517; new artifact packaging awaits CI.
 
 Before distributing any bundled Qt binaries:
 - Inventory exact Qt modules, plugins and third-party binaries, and their respective licenses; remove unnecessary modules and plugins.
