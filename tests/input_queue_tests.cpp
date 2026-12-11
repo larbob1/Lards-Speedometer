@@ -67,5 +67,28 @@ int main(){
         rejected=k==ControlKey::focus_lost&&recovery.recovering()&&!recovery.push(ControlKey::f4);
     });
     if(!rejected||recovery.recovering()||!recovery.push(ControlKey::f4))return 23;
+    InputQueue epochs;
+    epochs.push(ControlKey::focus_lost);
+    const auto first=epochs.reset_epoch();
+    unsigned resets=0;
+    epochs.drain([&](ControlKey k){
+        if(k==ControlKey::focus_lost)++resets;
+        epochs.push(ControlKey::focus_lost);
+    });
+    if(resets!=1||!epochs.recovering()||epochs.reset_epoch()==first||epochs.push(ControlKey::f11))return 24;
+    epochs.drain([&](ControlKey k){if(k==ControlKey::focus_lost)++resets;});
+    if(resets!=2||epochs.recovering())return 25;
+    epochs.push(ControlKey::focus_lost);
+    try{epochs.drain([](ControlKey){throw 1;});return 26;}
+    catch(int){}
+    if(!epochs.recovering()||epochs.push(ControlKey::f4))return 27;
+    epochs.drain([&](ControlKey k){if(k==ControlKey::focus_lost)++resets;});
+    if(resets!=3||epochs.recovering())return 28;
+    epochs.push(ControlKey::up);epochs.push(ControlKey::down);
+    events.clear();
+    epochs.drain([&](ControlKey k){events.push_back(k);epochs.push(ControlKey::focus_lost);});
+    if(events!=std::vector<ControlKey>{ControlKey::up}||!epochs.recovering())return 29;
+    events.clear();epochs.drain([&](ControlKey k){events.push_back(k);});
+    if(events!=std::vector<ControlKey>{ControlKey::focus_lost}||epochs.recovering())return 30;
     return 0;
 }
