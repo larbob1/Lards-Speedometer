@@ -4,14 +4,16 @@ This is an unreleased development build, not a compatibility promise. The first 
 
 ## Verified experimental test candidate
 
-Build commit `c726e0b95bb517d09c2c17fbfd35f815c49aab70`, [CI run 48848228457](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48848228457), passed compilation, x64 PE validation, entry-point inspection and extracted ZIP allowlist/checksum verification.
+Build commit `5e4790ecc2f3fe2ceaab861c44ff963ac527f27e`, [CI run 48849893340](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48849893340), passed compilation, x64 PE validation, entry-point inspection and extracted ZIP allowlist/checksum verification. This replaces the previous candidate and includes concurrent-producer input handling, focus recovery and SDK extent checks. Core Windows/Linux and Linux designer tests passed at run 48849893301; subsequent documentation-only commit d408792 also passed core checks at run 48849900309.
 
-- [Mod ZIP artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48848228457/artifacts/16556268486)
-- [Binary audit artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48848228457/artifacts/16556443222)
-- Inner mod ZIP SHA-256: `0c840639ce3b1c3d4759216ec991058faf82012866c7dad458cc6e7b2a72122f`
-- DLL SHA-256: `5907ab8eb9fef84c4384413f3680753157e6100a663705b02a820955b36af2b7`
+- [Mod ZIP artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48849893340/artifacts/16557504669)
+- [Binary audit artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48849893340/artifacts/16559240163)
+- Inner mod ZIP SHA-256: `d29079050953a5f16abb01241407e40e2ab82d78f3eb28d648a8269bf1b7fb42`
+- DLL SHA-256: `276a7e4ce81c3f99bd35a530b956ff2bee9a1ecbf839cd45e6fc8f53f38f653b`
 - Direct PE dependencies: `imgui.dll` (host-provided, exact compatibility required) and `KERNEL32.dll`. No Qt or ModLard DLL imports.
 - Exports: `modsdk_mod_api` and `modsdk_mod_load`. No hot-unload support.
+
+The SDK extent checks are compiled against the pinned SDK; behavior inside the real loader remains unverified. Do not treat the passing synthetic tests as actual callback or gameplay validation.
 
 GitHub may wrap the inner ZIP in an outer artifact archive; the ZIP checksum above applies to the inner ZIP. Artifacts are retained for 14 days. No actual host loading or game validation is implied. The public SDK lifecycle and overlay documentation could not be retrieved during the final audit; host compatibility, cleanup of partially registered callbacks and input-capture behavior remain verification gates.
 
