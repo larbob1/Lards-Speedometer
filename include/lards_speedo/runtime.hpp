@@ -17,6 +17,7 @@ struct RuntimeFrame {
     const Layout& layout;
     Viewport viewport;
     const UiSnapshot& ui;
+    bool ui_current;
 };
 // Owns the existing runtime components, without Qt or any host-specific API.
 // Initialize once before registering callbacks. Stop/drain all callbacks
@@ -63,8 +64,8 @@ public:
         bridge_.tick(now,std::forward<Read>(read));
     }
     RuntimeFrame frame(Bridge::Time now,float width,float height){
-        mailbox_.try_read(render_ui_);
-        return {bridge_.frame(now),render_ui_.viewport(width,height),render_ui_};
+        const bool current=mailbox_.read_current(render_ui_);
+        return {bridge_.frame(now),render_ui_.viewport(width,height),render_ui_,current};
     }
 private:
     std::filesystem::path root_;
