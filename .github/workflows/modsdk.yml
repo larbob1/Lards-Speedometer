@@ -52,13 +52,26 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $dll = (Resolve-Path 'build/out/mods/lards-speedo/LardsSpeedo.dll').Path
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'MSVC toolchain not found' }
           $dumpbin = Get-ChildItem "$vs/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe" -File | Sort-Object FullName -Descending | Select-Object -First 1
           if (!$dumpbin) { throw 'dumpbin not found' }
           $headers = & $dumpbin.FullName /headers $dll | Out-String
-          if ($LASTEXITCODE -ne 0 -or $headers -notmatch '(?im)^\s*8664\s+machine\s*\(x64\)' -or $headers -notmatch '(?im)^\s+DLL\s*        shell: pwsh
+          if ($LASTEXITCODE -ne 0 -or $headers -notmatch '(?im)^\s*8664\s+machine\s*\(x64\)' -or $headers -notmatch '(?im)^\s+DLL\s*$') { throw 'Expected x64 PE DLL' }
+          $exports = & $dumpbin.FullName /exports $dll | Out-String
+          if ($LASTEXITCODE -ne 0 -or $exports -notmatch '\bmodsdk_mod_load\b') { throw 'Missing expected mod entry point' }
+          $imports = & $dumpbin.FullName /dependents $dll | Out-String
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency inspection failed' }
+          if ($imports -match '(?i)\b(?:Qt[56][\w.-]*|speedo_designer|ModLard)\.dll\b') { throw 'Unexpected designer or mod manager dependency' }
+          Write-Host $imports
+          Write-Host $exports
+          New-Item -ItemType Directory -Force audit | Out-Null
+          $headers | Set-Content audit/PE-headers.txt
+          $imports | Set-Content audit/PE-dependencies.txt
+          $exports | Set-Content audit/PE-exports.txt
+      - name: Stage experimental package
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $stage = 'dist/lards-speedo'
@@ -90,119 +103,21 @@ jobs:
           Expand-Archive -Path 'dist/LardsSpeedo-experimental-win64.zip' -DestinationPath $verify
           $root = Join-Path $verify 'lards-speedo'
           $expected = @('BUILD.txt','EXPERIMENTAL.md','LICENSE','LardsSpeedo.dll','mod.toml','speedo.conf.example','themes/custom-bar.speedo','SHA256SUMS.txt')
-          $actual = @(Get-ChildItem $root -File -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\','/') })
-          if ($actual.Count -ne $expected.Count -or (Compare-Object $expected $actual -CaseSensitive)) { throw 'Archive contents do not match allowlist' }
+          $actual = @(Get-ChildItem $verify -File -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($verify, $_.FullName).Replace('\','/') })
+          $expectedPaths = @($expected | ForEach-Object { "lards-speedo/$_" })
+          if ($actual.Count -ne $expectedPaths.Count -or (Compare-Object $expectedPaths $actual -CaseSensitive)) { throw 'Archive contents do not match allowlist' }
           $lines = @(Get-Content "$root/SHA256SUMS.txt")
           if ($lines.Count -ne 7) { throw 'Wrong checksum count' }
           $seen = @()
           foreach ($line in $lines) {
-            if ($line -cnotmatch '^([a-f0-9]{64})  (.+)        uses: actions/upload-artifact@v4
-        with:
-          name: LardsSpeedo-experimental-win64
-          path: dist/LardsSpeedo-experimental-win64.zip
-          if-no-files-found: error
-          retention-days: 14
-) { throw 'Expected x64 PE DLL' }
-          $exports = & $dumpbin.FullName /exports $dll | Out-String
-          if ($LASTEXITCODE -ne 0 -or $exports -notmatch '\bmodsdk_mod_load\b') { throw 'Missing expected mod entry point' }
-          $imports = & $dumpbin.FullName /dependents $dll | Out-String
-          if ($LASTEXITCODE -ne 0) { throw 'Dependency inspection failed' }
-          if ($imports -match '(?i)\b(?:Qt[56][\w.-]*|speedo_designer|ModLard)\.dll\b') { throw 'Unexpected designer or mod manager dependency' }
-          Write-Host $imports
-          Write-Host $exports
-          New-Item -ItemType Directory -Force audit | Out-Null
-          $headers | Set-Content audit/PE-headers.txt
-          $imports | Set-Content audit/PE-dependencies.txt
-          $exports | Set-Content audit/PE-exports.txt
-      - name: Stage experimental package
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $stage = 'dist/lards-speedo'
-          New-Item -ItemType Directory -Force "$stage/themes" | Out-Null
-          Copy-Item 'build/out/mods/lards-speedo/LardsSpeedo.dll' "$stage/LardsSpeedo.dll"
-          Copy-Item 'mod.toml' "$stage/mod.toml"
-          Copy-Item 'config/speedo.conf.example' "$stage/speedo.conf.example"
-          Copy-Item 'themes/custom-bar.speedo' "$stage/themes/custom-bar.speedo"
-          Copy-Item 'LICENSE' "$stage/LICENSE"
-          Copy-Item 'docs/experimental-validation.md' "$stage/EXPERIMENTAL.md"
-          "Source commit: $env:GITHUB_SHA" | Set-Content "$stage/BUILD.txt"
-          "SDK: ModSDK 1.6.0-beta.1; Windows x64; experimental; disabled by default" | Add-Content "$stage/BUILD.txt"
-          $files = @(Get-ChildItem $stage -File -Recurse | Sort-Object FullName)
-          if ($files.Count -ne 7) { throw 'Unexpected package contents' }
-          $root = (Resolve-Path $stage).Path
-          $hashes = foreach ($file in $files) {
-            $rel = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/')
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $rel"
-          }
-          $hashes | Set-Content "$stage/SHA256SUMS.txt" -Encoding ascii
-          Compress-Archive -Path $stage -DestinationPath 'dist/LardsSpeedo-experimental-win64.zip'
-          Get-FileHash 'dist/LardsSpeedo-experimental-win64.zip' -Algorithm SHA256
-      - name: Retain experimental build
-        uses: actions/upload-artifact@v4
-        with:
-          name: LardsSpeedo-experimental-win64
-          path: dist/LardsSpeedo-experimental-win64.zip
-          if-no-files-found: error
-          retention-days: 14
-) { throw 'Malformed checksum' }
-            $hash = $Matches[1]; $name = $Matches[2]
+            if ($line -cmatch '^([a-f0-9]{64})  (.+)$') {
+              $hash = $Matches[1]; $name = $Matches[2]
+            } else { throw 'Malformed checksum' }
             if ($name -ceq 'SHA256SUMS.txt' -or $name -cnotin $expected -or $name -cin $seen) { throw 'Unexpected checksum entry' }
             $seen += $name
             if ((Get-FileHash (Join-Path $root $name) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) { throw "Checksum mismatch: $name" }
           }
-          if ((Get-Content "$root/mod.toml" -Raw) -notmatch '(?m)^\s*enabled\s*=\s*false\s*        uses: actions/upload-artifact@v4
-        with:
-          name: LardsSpeedo-experimental-win64
-          path: dist/LardsSpeedo-experimental-win64.zip
-          if-no-files-found: error
-          retention-days: 14
-) { throw 'Expected x64 PE DLL' }
-          $exports = & $dumpbin.FullName /exports $dll | Out-String
-          if ($LASTEXITCODE -ne 0 -or $exports -notmatch '\bmodsdk_mod_load\b') { throw 'Missing expected mod entry point' }
-          $imports = & $dumpbin.FullName /dependents $dll | Out-String
-          if ($LASTEXITCODE -ne 0) { throw 'Dependency inspection failed' }
-          if ($imports -match '(?i)\b(?:Qt[56][\w.-]*|speedo_designer|ModLard)\.dll\b') { throw 'Unexpected designer or mod manager dependency' }
-          Write-Host $imports
-          Write-Host $exports
-          New-Item -ItemType Directory -Force audit | Out-Null
-          $headers | Set-Content audit/PE-headers.txt
-          $imports | Set-Content audit/PE-dependencies.txt
-          $exports | Set-Content audit/PE-exports.txt
-      - name: Stage experimental package
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $stage = 'dist/lards-speedo'
-          New-Item -ItemType Directory -Force "$stage/themes" | Out-Null
-          Copy-Item 'build/out/mods/lards-speedo/LardsSpeedo.dll' "$stage/LardsSpeedo.dll"
-          Copy-Item 'mod.toml' "$stage/mod.toml"
-          Copy-Item 'config/speedo.conf.example' "$stage/speedo.conf.example"
-          Copy-Item 'themes/custom-bar.speedo' "$stage/themes/custom-bar.speedo"
-          Copy-Item 'LICENSE' "$stage/LICENSE"
-          Copy-Item 'docs/experimental-validation.md' "$stage/EXPERIMENTAL.md"
-          "Source commit: $env:GITHUB_SHA" | Set-Content "$stage/BUILD.txt"
-          "SDK: ModSDK 1.6.0-beta.1; Windows x64; experimental; disabled by default" | Add-Content "$stage/BUILD.txt"
-          $files = @(Get-ChildItem $stage -File -Recurse | Sort-Object FullName)
-          if ($files.Count -ne 7) { throw 'Unexpected package contents' }
-          $root = (Resolve-Path $stage).Path
-          $hashes = foreach ($file in $files) {
-            $rel = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/')
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $rel"
-          }
-          $hashes | Set-Content "$stage/SHA256SUMS.txt" -Encoding ascii
-          Compress-Archive -Path $stage -DestinationPath 'dist/LardsSpeedo-experimental-win64.zip'
-          Get-FileHash 'dist/LardsSpeedo-experimental-win64.zip' -Algorithm SHA256
-      - name: Retain experimental build
-        uses: actions/upload-artifact@v4
-        with:
-          name: LardsSpeedo-experimental-win64
-          path: dist/LardsSpeedo-experimental-win64.zip
-          if-no-files-found: error
-          retention-days: 14
-) { throw 'Experimental manifest must be disabled by default' }
+          if ((Get-Content "$root/mod.toml" -Raw) -notmatch '(?m)^\s*enabled\s*=\s*false\s*$') { throw 'Experimental manifest must be disabled by default' }
           if ((Get-Content "$root/BUILD.txt" -Raw) -notmatch [regex]::Escape($env:GITHUB_SHA)) { throw 'Wrong source commit' }
           Write-Host 'All archived files and checksums verified'
       - name: Retain binary audit
@@ -212,50 +127,6 @@ jobs:
           path: audit/
           if-no-files-found: error
           retention-days: 14
-      - name: Retain experimental build
-        uses: actions/upload-artifact@v4
-        with:
-          name: LardsSpeedo-experimental-win64
-          path: dist/LardsSpeedo-experimental-win64.zip
-          if-no-files-found: error
-          retention-days: 14
-) { throw 'Expected x64 PE DLL' }
-          $exports = & $dumpbin.FullName /exports $dll | Out-String
-          if ($LASTEXITCODE -ne 0 -or $exports -notmatch '\bmodsdk_mod_load\b') { throw 'Missing expected mod entry point' }
-          $imports = & $dumpbin.FullName /dependents $dll | Out-String
-          if ($LASTEXITCODE -ne 0) { throw 'Dependency inspection failed' }
-          if ($imports -match '(?i)\b(?:Qt[56][\w.-]*|speedo_designer|ModLard)\.dll\b') { throw 'Unexpected designer or mod manager dependency' }
-          Write-Host $imports
-          Write-Host $exports
-          New-Item -ItemType Directory -Force audit | Out-Null
-          $headers | Set-Content audit/PE-headers.txt
-          $imports | Set-Content audit/PE-dependencies.txt
-          $exports | Set-Content audit/PE-exports.txt
-      - name: Stage experimental package
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $stage = 'dist/lards-speedo'
-          New-Item -ItemType Directory -Force "$stage/themes" | Out-Null
-          Copy-Item 'build/out/mods/lards-speedo/LardsSpeedo.dll' "$stage/LardsSpeedo.dll"
-          Copy-Item 'mod.toml' "$stage/mod.toml"
-          Copy-Item 'config/speedo.conf.example' "$stage/speedo.conf.example"
-          Copy-Item 'themes/custom-bar.speedo' "$stage/themes/custom-bar.speedo"
-          Copy-Item 'LICENSE' "$stage/LICENSE"
-          Copy-Item 'docs/experimental-validation.md' "$stage/EXPERIMENTAL.md"
-          "Source commit: $env:GITHUB_SHA" | Set-Content "$stage/BUILD.txt"
-          "SDK: ModSDK 1.6.0-beta.1; Windows x64; experimental; disabled by default" | Add-Content "$stage/BUILD.txt"
-          $files = @(Get-ChildItem $stage -File -Recurse | Sort-Object FullName)
-          if ($files.Count -ne 7) { throw 'Unexpected package contents' }
-          $root = (Resolve-Path $stage).Path
-          $hashes = foreach ($file in $files) {
-            $rel = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/')
-            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $rel"
-          }
-          $hashes | Set-Content "$stage/SHA256SUMS.txt" -Encoding ascii
-          Compress-Archive -Path $stage -DestinationPath 'dist/LardsSpeedo-experimental-win64.zip'
-          Get-FileHash 'dist/LardsSpeedo-experimental-win64.zip' -Algorithm SHA256
       - name: Retain experimental build
         uses: actions/upload-artifact@v4
         with:
