@@ -1,11 +1,12 @@
 #pragma once
 #include "controls.hpp"
 #include <atomic>
+#include <mutex>
 
 namespace lards_speedo {
-// Single presentation-thread producer, single script-thread consumer.
-// Overflow and focus loss are reset barriers; discard stale queued input.
-// A reset does not need a free slot in the bounded event queue.
+// Multiple callback producers, one control-thread consumer. Producers never
+// wait for the lock; contention or overflow requests a fail-closed reset.
+// No handler (including configuration I/O) runs under the queue lock.
 class InputQueue {
 public:
     static constexpr unsigned capacity=64;
@@ -13,32 +14,46 @@ public:
         if(key==ControlKey::focus_lost){
             reset_.store(true,std::memory_order_release);return true;
         }
-        const auto w=write_.load(std::memory_order_relaxed);
-        const auto next=(w+1)%capacity;
-        if(next==read_.load(std::memory_order_acquire)){
+        if(reset_.load(std::memory_order_acquire))return false;
+        try{
+            std::unique_lock<std::mutex> lock(mutex_,std::try_to_lock);
+            if(!lock.owns_lock()||count_>=capacity-1){
+                reset_.store(true,std::memory_order_release);return false;
+            }
+            if(reset_.load(std::memory_order_acquire))return false;
+            keys_[count_++]=key;
+            return true;
+        }catch(...){
             reset_.store(true,std::memory_order_release);return false;
         }
-        keys_[w]=key;write_.store(next,std::memory_order_release);return true;
+    }
+    bool reset_pending() const noexcept {
+        return reset_.load(std::memory_order_acquire);
     }
     template<class Handle>
     void drain(Handle&& handle){
-        const bool reset=reset_.exchange(false,std::memory_order_acq_rel);
-        const auto end=write_.load(std::memory_order_acquire);
-        auto r=read_.load(std::memory_order_relaxed);
-        if(reset){
-            read_.store(end,std::memory_order_release);
-            handle(ControlKey::focus_lost);return;
+        std::array<ControlKey,capacity> batch{};
+        unsigned count=0;
+        bool reset=false;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            reset=reset_.exchange(false,std::memory_order_acq_rel);
+            if(!reset){
+                count=count_;
+                std::copy_n(keys_.begin(),count,batch.begin());
+            }
+            count_=0;
         }
-        while(r!=end){
-            if(reset_.load(std::memory_order_acquire))return;
-            const auto key=keys_[r];r=(r+1)%capacity;
-            read_.store(r,std::memory_order_release);
-            handle(key);
+        if(reset){handle(ControlKey::focus_lost);return;}
+        for(unsigned i=0;i<count;++i){
+            if(reset_pending())return;
+            handle(batch[i]);
         }
     }
 private:
+    std::mutex mutex_;
     std::array<ControlKey,capacity> keys_{};
-    std::atomic<unsigned> read_{0},write_{0};
+    unsigned count_=0;
     std::atomic<bool> reset_{false};
 };
 }
