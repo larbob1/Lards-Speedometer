@@ -116,12 +116,28 @@ void on_draw(void* user){
 }
 MODSDK_DEFINE_API_EXPORT()
 MODSDK_EXPORT int modsdk_mod_load(const modsdk_api* api,modsdk_mod* self){
-    if(!api||!self||api->major!=1||api->minor<6||
-        api->size<offsetof(modsdk_api,native_cells)+sizeof(api->native_cells)||
+    // Validate the advertised extent before reading version or callback
+    // fields. Offsets come from the pinned SDK header, not hardcoded values.
+    constexpr auto version_end=std::max({
+        offsetof(modsdk_api,major)+sizeof(api->major),
+        offsetof(modsdk_api,minor)+sizeof(api->minor)});
+    constexpr auto callbacks_end=std::max({
+        offsetof(modsdk_api,game)+sizeof(api->game),
+        offsetof(modsdk_api,mod_dir)+sizeof(api->mod_dir),
+        offsetof(modsdk_api,key_claim)+sizeof(api->key_claim),
+        offsetof(modsdk_api,overlay_add)+sizeof(api->overlay_add),
+        offsetof(modsdk_api,overlay_capture_input)+sizeof(api->overlay_capture_input),
+        offsetof(modsdk_api,tick_add)+sizeof(api->tick_add),
+        offsetof(modsdk_api,log)+sizeof(api->log)});
+    if(!api||!self||api->size<version_end||api->major!=1||api->minor<6||
+        api->size<callbacks_end||
         !api->game||!api->mod_dir||!api->key_claim||!api->overlay_add||
         !api->overlay_capture_input||!api->tick_add)return 1;
     const auto* game=api->game();
-    if(!game||game->size<offsetof(modsdk_game,host)+sizeof(game->host)||
+    constexpr auto game_end=std::max({
+        offsetof(modsdk_game,host)+sizeof(game->host),
+        offsetof(modsdk_game,build)+sizeof(game->build)});
+    if(!game||game->size<game_end||
         !game->host||!game->build||std::strcmp(game->build,"1794606036")||
         (std::strcmp(game->host,"larp")&&std::strcmp(game->host,"darner")))return 1;
     const auto* root=api->mod_dir(self);
