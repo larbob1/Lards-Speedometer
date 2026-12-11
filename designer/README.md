@@ -10,9 +10,12 @@ Create and edit custom speedometers without launching GTA VI. The designer is op
 - Undo, redo, reset, import and export `.speedo` files.
 
 ## Install
-Linux: once the Designer checks and packages workflow passes, download its Linux artifact from [GitHub Actions](https://github.com/larbob1/Lards-Speedometer-/actions), extract it and launch `speedo_designer`. Install your distribution's Qt 6 Widgets runtime first. The build targets Ubuntu 24.04 x86_64; other distributions need a compatible runtime.
+Download an experimental designer artifact from [GitHub Actions](https://github.com/larbob1/Lards-Speedometer-/actions) and extract it.
 
-Windows package pending. To build from source, install Qt 6 Widgets, CMake 3.20+ and a C++ compiler, then run from the repository root:
+- Linux: install your distribution's Qt 6 Widgets runtime, then launch `speedo_designer` (built on Ubuntu 24.04 x86_64).
+- Windows: the executable-only package requires a separately installed Qt 6.8.3 MSVC 2022 x64 kit and compatible VC++ x64 runtime. From the Qt kit's command prompt, run `windeployqt --release --no-translations --no-compiler-runtime speedo_designer.exe` in the extracted folder, then launch the EXE. The package workflow is awaiting verification; no bundled Qt runtime is provided.
+
+To build from source, install Qt 6 Widgets, CMake 3.20+ and a C++ compiler, then run from the repository root:
 
 ```sh
 cmake -S . -B build -DSPEEDO_BUILD_DESIGNER=ON
@@ -29,4 +32,4 @@ Open the resulting `speedo_designer` application in the build folder (or its Rel
 
 [Back to the mod](../README.md) · [Theme format](../docs/custom-themes.md)
 
-Linux startup and packaging tested; Windows deployment and new templates await CI. The editable Vice Neon template uses a continuous bar instead of segmented lights. No stable designer release yet.
+Linux packaging, Windows staged startup and template/export tests passed. The editable Vice Neon template uses a continuous bar instead of segmented lights. No stable designer release yet.
