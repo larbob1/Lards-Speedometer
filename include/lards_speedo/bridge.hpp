@@ -24,6 +24,16 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         settings_ = settings;
     }
+    // Publish a complete selection in one transaction. The caller supplies
+    // validated preferences and a catalog-owned theme (or a built-in fallback).
+    bool configure(Settings settings,const CustomTheme* theme) {
+        if(theme&&!valid_custom_theme(*theme))return false;
+        std::lock_guard<std::mutex> lock(mutex_);
+        settings_=settings;
+        if(theme)custom_=*theme;else custom_.reset();
+        custom_dirty_=true;
+        return true;
+    }
     // Parsing/validation belongs to a control thread, never the render callback.
     bool set_custom_theme(const CustomTheme& theme) {
         if (!valid_custom_theme(theme)) return false;
