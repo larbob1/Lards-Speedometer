@@ -25,6 +25,7 @@ struct State {
     bool captured=false; // presentation thread only
     bool reset_sent=false;
     bool await_closed_ui=false; // presentation thread only
+    std::uint64_t observed_reset=0; // presentation thread only
     std::atomic<bool> input_allowed{false};
     void capture(bool want) noexcept {
         if(want!=captured){api->overlay_capture_input(self,want?1:0);captured=want;}
@@ -78,7 +79,12 @@ void on_draw(void* user){
             return;
         }
         s.reset_sent=false;
+        const auto before=s.input.reset_epoch();
+        const bool was_recovering=s.input.recovering();
         const auto frame=s.runtime.frame(Clock::now(),io.DisplaySize.x,io.DisplaySize.y);
+        const auto after=s.input.reset_epoch();
+        if(before!=after||after!=s.observed_reset||was_recovering)s.await_closed_ui=true;
+        s.observed_reset=after;
         const bool modal=frame.ui.moving||frame.ui.selector_open;
         if(s.input.recovering())s.await_closed_ui=true;
         if(s.await_closed_ui){
@@ -86,10 +92,16 @@ void on_draw(void* user){
             s.capture(false);
             // Do not trust an old mailbox snapshot after focus loss. A
             // completed reset AND a closed UI must be observed first.
-            if(!s.input.recovering()&&!modal){
+            if(frame.ui_current&&before==after&&!was_recovering&&!s.input.recovering()&&s.input.reset_epoch()==after&&!modal){
                 s.await_closed_ui=false;
                 s.input_allowed.store(true,std::memory_order_release);
             }
+            draw_imgui(frame.layout,frame.viewport);
+            return;
+        }
+        // Retain the last drawing on mailbox contention, but never acquire
+        // new modal capture based on a snapshot we could not refresh.
+        if(!frame.ui_current){
             draw_imgui(frame.layout,frame.viewport);
             return;
         }
