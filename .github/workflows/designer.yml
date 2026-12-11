@@ -40,6 +40,12 @@ jobs:
           (cd dist/LardsSpeedoDesigner && sha256sum speedo_designer README.md LICENSE BUILD.txt DEPENDENCIES.txt > SHA256SUMS.txt)
           QT_QPA_PLATFORM=offscreen dist/LardsSpeedoDesigner/speedo_designer --smoke-test
           tar -C dist -czf dist/LardsSpeedoDesigner-linux-x64.tar.gz LardsSpeedoDesigner
+          verify=$(mktemp -d)
+          trap 'rm -rf "$verify"' EXIT
+          tar -xzf dist/LardsSpeedoDesigner-linux-x64.tar.gz -C "$verify"
+          test "$(find "$verify" -type f | wc -l)" -eq 6
+          (cd "$verify/LardsSpeedoDesigner" && sha256sum -c SHA256SUMS.txt)
+          QT_QPA_PLATFORM=offscreen "$verify/LardsSpeedoDesigner/speedo_designer" --smoke-test
       - uses: actions/upload-artifact@v4
         with:
           name: LardsSpeedoDesigner-linux-x64
@@ -98,6 +104,34 @@ jobs:
             Get-Content $stdout -ErrorAction SilentlyContinue
             if ($process.ExitCode -ne 0) { throw "Staged $platform smoke test failed: $($process.ExitCode)" }
           }
+      - name: Inventory staged Windows dependencies (metadata only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'speedo-designer-check'
+          $root = (Resolve-Path $stage).Path
+          New-Item -ItemType Directory -Force audit | Out-Null
+          $inventory = @(Get-ChildItem $root -File -Recurse | Sort-Object FullName | ForEach-Object {
+            [pscustomobject]@{
+              path = [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\','/')
+              bytes = $_.Length
+              sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              product = $_.VersionInfo.ProductName
+              version = $_.VersionInfo.FileVersion
+              company = $_.VersionInfo.CompanyName
+            }
+          })
+          if ($inventory.Count -lt 5) { throw 'Incomplete deployment inventory' }
+          $inventory | ConvertTo-Json -Depth 4 | Set-Content audit/staged-runtime-inventory.json -Encoding utf8
+          "Source: $env:GITHUB_SHA" | Set-Content audit/BUILD.txt
+          "Qt kit: 6.8.3 MSVC 2022 x64; staged runtime is not distributed." | Add-Content audit/BUILD.txt
+          Write-Host "Inventoried $($inventory.Count) staged files"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LardsSpeedoDesigner-windows-runtime-inventory
+          path: audit/
+          if-no-files-found: error
+          retention-days: 14
       # Publish our own executable only. The separately staged Qt runtime
       # remains CI-only until third-party redistribution review is complete.
       - name: Package Windows designer (external Qt required)
@@ -117,6 +151,24 @@ jobs:
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
           } | Set-Content "$stage/SHA256SUMS.txt" -Encoding ascii
           Compress-Archive -Path $stage -DestinationPath 'dist/LardsSpeedoDesigner-windows-x64-external-qt.zip'
+          $verify = Join-Path $env:RUNNER_TEMP 'speedo-designer-zip-verify'
+          Expand-Archive -Path 'dist/LardsSpeedoDesigner-windows-x64-external-qt.zip' -DestinationPath $verify
+          $root = Join-Path $verify 'LardsSpeedoDesigner'
+          $expected = @('BUILD.txt','LICENSE','README.md','SHA256SUMS.txt','speedo_designer.exe')
+          $actual = @(Get-ChildItem $verify -File -Recurse | ForEach-Object { [IO.Path]::GetRelativePath($verify,$_.FullName).Replace('\','/') })
+          $paths = @($expected | ForEach-Object { "LardsSpeedoDesigner/$_" })
+          if ($actual.Count -ne $paths.Count -or (Compare-Object $paths $actual -CaseSensitive)) { throw 'Unexpected archive contents' }
+          $lines = @(Get-Content "$root/SHA256SUMS.txt")
+          if ($lines.Count -ne 4) { throw 'Incorrect checksum count' }
+          $seen = @()
+          foreach ($line in $lines) {
+            if ($line -cmatch '^([0-9a-f]{64})  (.+)$') { $hash=$Matches[1]; $name=$Matches[2] }
+            else { throw 'Malformed checksum' }
+            if ($name -ceq 'SHA256SUMS.txt' -or $name -cnotin $expected -or $name -cin $seen) { throw 'Unexpected checksum path' }
+            $seen += $name
+            if ((Get-FileHash (Join-Path $root $name) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) { throw "Checksum mismatch: $name" }
+          }
+          Write-Host 'Extracted designer archive verified'
       - uses: actions/upload-artifact@v4
         with:
           name: LardsSpeedoDesigner-windows-x64-external-qt
