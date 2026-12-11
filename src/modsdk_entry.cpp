@@ -1,0 +1,127 @@
+#include "lards_speedo/runtime.hpp"
+#include "lards_speedo/modsdk_speed.hpp"
+#include "lards_speedo/imgui_sink.hpp"
+#include "lards_speedo/input_queue.hpp"
+#include <atomic>
+#include <memory>
+#include <cstring>
+
+namespace {
+using namespace lards_speedo;
+using Clock=std::chrono::steady_clock;
+std::int64_t milliseconds() noexcept {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+}
+struct State {
+    State(const modsdk_api* a,modsdk_mod* s,const char* root):api(a),self(s),runtime(std::filesystem::u8path(root)){}
+    const modsdk_api* api;
+    modsdk_mod* self;
+    Runtime runtime;
+    ModSdkSpeed speed;
+    InputQueue input;
+    std::atomic<bool> ready{false};
+    std::atomic<std::int64_t> heartbeat{-1};
+    bool captured=false; // presentation thread only
+    bool reset_sent=false;
+    void capture(bool want) noexcept {
+        if(want!=captured){api->overlay_capture_input(self,want?1:0);captured=want;}
+    }
+    void enqueue(ControlKey key) noexcept {input.push(key);}
+    void log(modsdk_log_level level,const char* message) noexcept {
+        if(api->log)api->log(self,level,message);
+    }
+};
+std::unique_ptr<State> state;
+void on_key(void* user,std::uint32_t vk,std::uint32_t modifiers){
+    auto& s=*static_cast<State*>(user);
+    if(!s.ready.load(std::memory_order_acquire)||modifiers)return;
+    if(vk==0x73)s.enqueue(ControlKey::f4);
+    if(vk==0x7a)s.enqueue(ControlKey::f11);
+}
+void on_tick(void* user){
+    auto& s=*static_cast<State*>(user);
+    if(!s.ready.load(std::memory_order_acquire))return;
+    try{
+        s.input.drain([&](ControlKey k){
+            const auto r=s.runtime.key(k);
+            if(r.save_attempted&&!r.saved)s.log(MODSDK_LOG_WARN,"Speedometer configuration could not be saved");
+        });
+        s.runtime.tick(Clock::now(),[&]{return s.speed.read();});
+        s.heartbeat.store(milliseconds(),std::memory_order_release);
+    }catch(...){
+        s.heartbeat.store(-1,std::memory_order_release);
+        s.ready.store(false,std::memory_order_release);
+        s.log(MODSDK_LOG_ERROR,"Speedometer tick failed; disabled until restart");
+    }
+}
+void on_draw(void* user){
+    auto& s=*static_cast<State*>(user);
+    try{
+        const auto beat=s.heartbeat.load(std::memory_order_acquire);
+        const auto now=milliseconds();
+        if(!s.ready.load(std::memory_order_acquire)||beat<0||now-beat>500||!ImGui::GetCurrentContext()){
+            s.capture(false);
+            if(!s.reset_sent){s.enqueue(ControlKey::focus_lost);s.reset_sent=true;}
+            return;
+        }
+        const auto& io=ImGui::GetIO();
+        if(io.AppFocusLost){
+            s.capture(false);
+            if(!s.reset_sent){s.enqueue(ControlKey::focus_lost);s.reset_sent=true;}
+            return;
+        }
+        s.reset_sent=false;
+        const auto frame=s.runtime.frame(Clock::now(),io.DisplaySize.x,io.DisplaySize.y);
+        const bool modal=frame.ui.moving||frame.ui.selector_open;
+        s.capture(modal);
+        // Use the host's captured ImGui input only while this mod's UI is open.
+        // Do not claim arrow keys globally or poll the OS.
+        if(modal){
+            const auto key=[&](ImGuiKey imgui,ControlKey control){
+                if(ImGui::IsKeyPressed(imgui,false))s.enqueue(control);
+            };
+            key(ImGuiKey_UpArrow,ControlKey::up);key(ImGuiKey_DownArrow,ControlKey::down);
+            key(ImGuiKey_LeftArrow,ControlKey::left);key(ImGuiKey_RightArrow,ControlKey::right);
+            if(frame.ui.selector_open){key(ImGuiKey_Enter,ControlKey::enter);key(ImGuiKey_Escape,ControlKey::escape);}
+        }
+        draw_imgui(frame.layout,frame.viewport);
+        draw_selector_imgui(frame.ui,io.DisplaySize.x,io.DisplaySize.y);
+    }catch(...){
+        s.capture(false);
+        s.ready.store(false,std::memory_order_release);
+    }
+}
+}
+MODSDK_DEFINE_API_EXPORT()
+MODSDK_EXPORT int modsdk_mod_load(const modsdk_api* api,modsdk_mod* self){
+    if(!api||!self||api->major!=1||api->minor<6||
+        api->size<offsetof(modsdk_api,native_cells)+sizeof(api->native_cells)||
+        !api->game||!api->mod_dir||!api->key_claim||!api->overlay_add||
+        !api->overlay_capture_input||!api->tick_add)return 1;
+    const auto* game=api->game();
+    if(!game||game->size<offsetof(modsdk_game,host)+sizeof(game->host)||
+        !game->host||!game->build||std::strcmp(game->build,"1794606036")||
+        (std::strcmp(game->host,"larp")&&std::strcmp(game->host,"darner")))return 1;
+    const auto* root=api->mod_dir(self);
+    if(!root||!*root)return 1;
+    try{
+        state=std::make_unique<State>(api,self,root);
+        auto& s=*state;
+        if(!s.speed.initialize(api,self)){s.log(MODSDK_LOG_ERROR,"Native signatures unavailable");return 1;}
+        const auto start=s.runtime.initialize();
+        if(start.selection==SelectionResult::invalid)return 1;
+        if(start.config!=ConfigResult::ok&&start.config!=ConfigResult::missing)
+            s.log(MODSDK_LOG_WARN,"Invalid configuration; using defaults");
+        if(api->key_claim(self,0x73,0,on_key,&s)!=MODSDK_OK||
+           api->key_claim(self,0x7a,0,on_key,&s)!=MODSDK_OK||
+           api->tick_add(self,on_tick,&s)!=MODSDK_OK||
+           api->overlay_add(self,on_draw,&s)!=MODSDK_OK){
+            s.log(MODSDK_LOG_ERROR,"Speedometer callback registration refused");return 1;
+        }
+        s.ready.store(true,std::memory_order_release);
+        s.log(MODSDK_LOG_INFO,"Lard's Speedo experimental adapter initialized");
+        return 0;
+    }catch(...){return 1;}
+}
+// No hot-unload export in the first experimental build: disabling requires a
+// restart. The host must not free callback state while calls are in flight.
