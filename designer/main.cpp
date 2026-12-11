@@ -94,7 +94,7 @@ protected:
         Settings s;s.unit=unit;
         const auto display=make_display({mph*0.44704,true,true},s);
         const auto layout=make_custom_layout(display,theme);
-        PainterSink sink(p);render(layout,v,sink);
+        PainterSink sink(p);lards_speedo::render(layout,v,sink);
         if(selected>=0&&std::size_t(selected)<theme.count){
             const auto& l=theme.layers[std::size_t(selected)];
             QPen pen(QColor("#39d9ff"));pen.setWidth(1);p.setPen(pen);p.setBrush(Qt::NoBrush);
