@@ -11,9 +11,11 @@ A free, MIT-licensed, display-only GTA VI speedometer mod targeting Windows and 
 - Target less than 1% FPS impact; benchmark before claiming success. Sample telemetry at 20 Hz initially, cache static graphics and avoid per-frame allocations where practical. No network requirement.
 
 ## Development
+Feature scope is frozen. See [release scope and acceptance gates](docs/release-scope.md). Finish existing requirements before considering additions.
+
 `Dev` is the development branch; `main` is reserved for validated releases.
 
 First build an independent speed conversion and display model with synthetic tests. Select the game adapter only after verifying the supported modding interface. Test rendering and performance on Windows and Proton before release.
 
 ## Status
-Independent C++17 core, four layouts, telemetry session, render dispatcher, optional ImGui backend and preferences serialization are implemented. Live game integration, host-specific ImGui compilation, persistent storage wiring, runtime theme discovery/selection UI and in-game performance measurements remain outstanding. Custom theme parsing, rendering, import/export helpers and an optional experimental designer are implemented.
+Independent C++17 core, four layouts, telemetry session, render dispatcher, optional ImGui backend and preferences serialization are implemented. Live game integration, host-specific ImGui compilation, runtime theme selection UI and in-game performance measurements remain outstanding. Custom theme parsing, rendering, import/export, direct theme discovery, persistent selection and an optional experimental designer are implemented. The core and Linux designer smoke test passed CI at commit 70db9a1.
