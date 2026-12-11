@@ -1,5 +1,6 @@
 #include "lards_speedo/runtime.hpp"
 #include "lards_speedo/modsdk_speed.hpp"
+#include "lards_speedo/modsdk_compat.hpp"
 #include "lards_speedo/imgui_sink.hpp"
 #include "lards_speedo/input_queue.hpp"
 #include <atomic>
@@ -133,13 +134,7 @@ MODSDK_EXPORT int modsdk_mod_load(const modsdk_api* api,modsdk_mod* self){
         api->size<callbacks_end||
         !api->game||!api->mod_dir||!api->key_claim||!api->overlay_add||
         !api->overlay_capture_input||!api->tick_add)return 1;
-    const auto* game=api->game();
-    constexpr auto game_end=std::max({
-        offsetof(modsdk_game,host)+sizeof(game->host),
-        offsetof(modsdk_game,build)+sizeof(game->build)});
-    if(!game||game->size<game_end||
-        !game->host||!game->build||std::strcmp(game->build,"1794606036")||
-        (std::strcmp(game->host,"larp")&&std::strcmp(game->host,"darner")))return 1;
+    if(!supported_modsdk_game(api->game()))return 1;
     const auto* root=api->mod_dir(self);
     if(!root||!*root)return 1;
     try{
