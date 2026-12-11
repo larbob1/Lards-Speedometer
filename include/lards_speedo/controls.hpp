@@ -52,6 +52,7 @@ public:
             if(moving_)return stop_moving();
             moving_=true;return {false,true};
         }
+        if(moving_&&key==ControlKey::escape)return stop_moving();
         if(!moving_||!valid_preferences(p))return {};
         const auto x=p.x_percent,y=p.y_percent;
         switch(key){
