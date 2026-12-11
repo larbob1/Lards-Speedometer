@@ -7,6 +7,10 @@ on:
       - 'src/modsdk_entry.cpp'
       - 'include/lards_speedo/**'
       - 'mod.toml'
+      - 'config/speedo.conf.example'
+      - 'themes/custom-bar.speedo'
+      - 'docs/experimental-validation.md'
+      - 'LICENSE'
       - 'CMakeLists.txt'
       - '.github/workflows/modsdk.yml'
 permissions:
@@ -40,7 +44,38 @@ jobs:
       - name: Check experimental output
         shell: pwsh
         run: |
-          $dll = Get-ChildItem build -Recurse -File -Filter LardsSpeedo.dll | Select-Object -First 1
-          if (!$dll) { throw 'Expected DLL not produced' }
+          $dll = Get-Item 'build/out/mods/lards-speedo/LardsSpeedo.dll' -ErrorAction Stop
           Write-Host "Built $($dll.FullName)"
           Get-FileHash -Algorithm SHA256 $dll.FullName
+      - name: Stage experimental package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = 'dist/lards-speedo'
+          New-Item -ItemType Directory -Force "$stage/themes" | Out-Null
+          Copy-Item 'build/out/mods/lards-speedo/LardsSpeedo.dll' "$stage/LardsSpeedo.dll"
+          Copy-Item 'mod.toml' "$stage/mod.toml"
+          Copy-Item 'config/speedo.conf.example' "$stage/speedo.conf.example"
+          Copy-Item 'themes/custom-bar.speedo' "$stage/themes/custom-bar.speedo"
+          Copy-Item 'LICENSE' "$stage/LICENSE"
+          Copy-Item 'docs/experimental-validation.md' "$stage/EXPERIMENTAL.md"
+          "Source commit: $env:GITHUB_SHA" | Set-Content "$stage/BUILD.txt"
+          "SDK: ModSDK 1.6.0-beta.1; Windows x64; experimental; disabled by default" | Add-Content "$stage/BUILD.txt"
+          $files = @(Get-ChildItem $stage -File -Recurse | Sort-Object FullName)
+          if ($files.Count -ne 7) { throw 'Unexpected package contents' }
+          $root = (Resolve-Path $stage).Path
+          $hashes = foreach ($file in $files) {
+            $rel = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/')
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $rel"
+          }
+          $hashes | Set-Content "$stage/SHA256SUMS.txt" -Encoding ascii
+          Compress-Archive -Path $stage -DestinationPath 'dist/LardsSpeedo-experimental-win64.zip'
+          Get-FileHash 'dist/LardsSpeedo-experimental-win64.zip' -Algorithm SHA256
+      - name: Retain experimental build
+        uses: actions/upload-artifact@v4
+        with:
+          name: LardsSpeedo-experimental-win64
+          path: dist/LardsSpeedo-experimental-win64.zip
+          if-no-files-found: error
+          retention-days: 14
