@@ -45,6 +45,9 @@ int main(){
     key(ControlKey::f11);key(ControlKey::f4);key(ControlKey::right);
     check(key(ControlKey::focus_lost).save&&!c.moving(),"focus loss clears movement and saves");
     check(!key(ControlKey::right).changed,"no stuck keys");
+    key(ControlKey::f4);key(ControlKey::right);
+    check(key(ControlKey::escape).save&&!c.moving(),"Escape safely exits movement");
+    check(!key(ControlKey::right).changed,"arrows inactive after emergency exit");
     key(ControlKey::f11);key(ControlKey::up);
     fs::remove(root/"NeonSport.speedo");catalog.refresh(root);
     check(!key(ControlKey::enter).save&&c.selector_open()&&p.custom_filename.empty(),"removed theme rejected");
