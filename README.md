@@ -11,8 +11,8 @@ A free, MIT-licensed, display-only GTA VI speedometer mod targeting Windows and 
 - Target less than 1% FPS impact; benchmark before claiming success. Sample telemetry at 20 Hz initially, cache static graphics and avoid per-frame allocations where practical. No network requirement.
 
 ## Controls (planned host integration)
-- Hold F1 and use arrow keys to move the speedometer; release F1 to save.
-- Press F2 for the theme list. Up/down highlights a theme; Enter confirms. F2/Escape closes. Custom entries display their exact filenames.
+- Hold F4 and use arrow keys to move the speedometer; release F4 to save.
+- Press F11 for the theme list. Up/down highlights a theme; Enter confirms. F11/Escape closes. Custom entries display their exact filenames.
 - Units, scale and opacity remain in speedo.conf. No general settings menu or ModLard dependency.
 
 ## Development
