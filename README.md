@@ -2,7 +2,7 @@
 
 A free, open-source speedometer for GTA VI story mode. Designed for Windows and Proton.
 
-**Experimental:** Automated tests, SDK compilation and package integrity checks pass. Gameplay compatibility and performance are not yet verified. The designer and ModLard are not required to run the mod or import custom speedometers.
+**Experimental:** Automated tests, SDK compilation and package integrity checks pass. Gameplay compatibility and performance are not yet verified. The designer is not required to run the mod or import custom speedometers.
 
 ## Features
 - Four built-in speedometers: Digital Sport, Classic Analog, Minimal and Vice Neon.
