@@ -1,5 +1,7 @@
 #include "lards_speedo/designer.hpp"
 #include <iostream>
+#include <chrono>
+#include "lards_speedo/theme_catalog.hpp"
 
 using namespace lards_speedo;
 int main(){
@@ -62,5 +64,28 @@ int main(){
         check(templates.undo(),"restore blank for next template");
     }
     check(!templates.use_template(static_cast<Theme>(255))&&templates.export_text()==blank,"invalid template preserves design");
+    // Verify all four exported templates are discoverable by the mod's
+    // actual on-disk catalog, without any designer dependency in the reader.
+    namespace fs=std::filesystem;
+    const auto root=fs::temp_directory_path()/("speedo-designer-export-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code ec;if(!fs::create_directory(root,ec)||ec)return 1;
+    struct Cleanup{fs::path root;~Cleanup(){std::error_code e;fs::remove_all(root,e);}} cleanup{root};
+    constexpr std::array<const char*,4> filenames={"Digital-Sport.speedo","Classic-Analog.speedo","Minimal.speedo","Vice-Neon.speedo"};
+    for(std::size_t i=0;i<presets.size();++i){
+        check(templates.use_template(presets[i]),"prepare file export");
+        std::ofstream file(root/filenames[i],std::ios::binary);
+        file<<templates.export_text();file.close();
+        check(bool(file),"write exported template");
+    }
+    ThemeCatalog catalog;
+    check(catalog.refresh(root)==CatalogStatus::ok&&catalog.entries().size()==4,"mod discovers all exports");
+    for(std::size_t i=0;i<presets.size();++i){
+        const auto* entry=catalog.find(filenames[i]);
+        check(entry!=nullptr,"export discoverable by exact name");
+        if(entry){
+            check(templates.use_template(presets[i]),"restore source template");
+            check(export_custom_theme(entry->theme)==templates.export_text(),"catalog preserves exported design");
+        }
+    }
     return failures?1:0;
 }
