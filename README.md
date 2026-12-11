@@ -17,11 +17,11 @@ The mod displays vehicle speed without changing vehicle physics or gameplay. The
 
 **Experimental build:** Automated tests and compilation have passed, but in-game compatibility and performance have not yet been verified.
 
-1. Download the [experimental Windows x64 mod ZIP](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900136/artifacts/16561565217). Sign in to GitHub if required. If GitHub supplies an outer archive, extract the inner ZIP as well.
+1. Download the [experimental Windows x64 mod ZIP](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900136/artifacts/16561565217). 
 2. With the game closed, verify that your mod loader supports the required ModSDK API and game build.
 3. Extract the `lards-speedo` folder into your compatible loader's documented mods directory.
 4. The mod is disabled by default. Enable it using the loader's documented activation procedure only after compatibility is confirmed.
-5. Launch offline story mode.
+5. Launch story mode.
 
 **Requirements:** A compatible ModSDK 1.6 host (larp or darner), game build `1794606036`, and its compatible ImGui runtime. Compatibility with LarpCity 1.3.1 and Proton has not yet been confirmed. Do not bypass the build check or change original game files or saves.
 
