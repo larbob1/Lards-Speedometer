@@ -1,5 +1,6 @@
 #pragma once
-#include "layout.hpp"
+#include "custom_theme.hpp"
+#include <optional>
 #include <chrono>
 
 namespace lards_speedo {
@@ -24,6 +25,17 @@ public:
         sampled_ = false;
         telemetry_ = {};
     }
+    // Called only on the owning thread. Reject invalid designs without replacing
+    // the current selection. A new selection invalidates cached geometry.
+    bool set_custom_theme(const CustomTheme& theme) noexcept {
+        if (!valid_custom_theme(theme)) return false;
+        custom_ = theme;
+        cached_ = false;
+        return true;
+    }
+    void clear_custom_theme() noexcept {
+        if (custom_) { custom_.reset(); cached_ = false; }
+    }
     const Layout& frame(Time now, const Settings& settings) noexcept {
         const auto next = sampled_ && now >= last_ && now-last_ < stale_after
             ? make_display(telemetry_, settings) : make_display({}, settings);
@@ -31,7 +43,7 @@ public:
             next.speed != display_.speed || next.unit != display_.unit ||
             next.theme != display_.theme) {
             display_ = next;
-            layout_ = make_layout(next);
+            layout_ = custom_ ? make_custom_layout(next, *custom_) : make_layout(next);
             cached_ = true;
         }
         return layout_;
@@ -43,5 +55,6 @@ private:
     bool cached_ = false;
     Display display_{};
     Layout layout_{};
+    std::optional<CustomTheme> custom_;
 };
 } // namespace lards_speedo
