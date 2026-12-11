@@ -5,6 +5,8 @@
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
+#include "lards_speedo/theme_filename.hpp"
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -262,9 +264,27 @@ private:
         finish(designer_.import_text(std::string_view(bytes.constData(),std::size_t(bytes.size()))),0);
     }
     void export_file(){
-        auto path=QFileDialog::getSaveFileName(this,"Export speedometer",{},"Speedometer (*.speedo)");
+        QFileDialog dialog(this,"Export speedometer");
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setFileMode(QFileDialog::AnyFile);
+        dialog.setNameFilter("Speedometer (*.speedo)");
+        dialog.setDefaultSuffix("speedo");
+        dialog.selectFile("My-Speedometer.speedo");
+        if(dialog.exec()!=QDialog::Accepted)return;
+        const auto paths=dialog.selectedFiles();
+        if(paths.size()!=1)return;
+        const auto path=paths.front();
         if(path.isEmpty())return;
-        if(!path.endsWith(".speedo",Qt::CaseInsensitive))path+=".speedo";
+        // Never report a successful export for a filename the mod ignores.
+        // Reject rather than silently rename: the dialog's overwrite prompt
+        // applies to the original path.
+        if(!path.endsWith(".speedo",Qt::CaseSensitive)){
+            status_->setText("Use the lowercase .speedo extension");return;
+        }
+        const auto filename=QFileInfo(path).fileName().toUtf8();
+        if(!valid_theme_filename(std::string_view(filename.constData(),std::size_t(filename.size())))){
+            status_->setText("Use 1-64 letters, digits, hyphens or underscores before .speedo; avoid reserved names");return;
+        }
         const auto bytes=designer_.export_text();
         QSaveFile file(path);file.setDirectWriteFallback(false);
         if(bytes.empty()||!file.open(QIODevice::WriteOnly)||
