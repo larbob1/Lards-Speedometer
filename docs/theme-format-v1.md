@@ -18,4 +18,4 @@ Layers are drawn in listed order on a 200 x 120 logical canvas. Colors are exact
 
 Coordinates must be within the logical canvas; rectangles must fit within it. Text size 6–80, radius 1–100, start angle -360–720, sweep 1–360, thickness 1–12. Screen angles increase clockwise from the right. Arcs, needles and text may extend beyond their anchor; editor/renderer clipping is a future requirement. Bar and sweep grow with speed, needle rotates with speed, all clamp at full scale. No external references or executable content.
 
-See themes/custom-bar.speedo for an example. Parsing and draw-command generation are implemented independently of the game. Loading files, selecting custom themes in the runtime, editor export and live game rendering are not yet wired.
+See themes/custom-bar.speedo for an example. Parsing and draw-command generation are implemented independently of the game. Validated custom themes can now be activated or cleared through Bridge::set_custom_theme and Bridge::clear_custom_theme. Selection changes invalidate the cached layout even at the same speed. File loading, persistent selection, editor export and live game rendering remain outstanding.
