@@ -1,6 +1,6 @@
 # Lard's Speedo
 
-A free, open-source speedometer for GTA VI story mode. Designed for Windows and Proton. No designer or ModLard required.
+A free, open-source speedometer for GTA VI story mode. Designed for Windows and Proton.
 
 **Experimental:** Compiled successfully; gameplay compatibility and performance are not yet verified.
 
