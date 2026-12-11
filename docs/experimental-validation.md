@@ -4,18 +4,17 @@ This is an unreleased development build, not a compatibility promise. The first 
 
 ## Verified experimental test candidate
 
-Build commit `5e4790ecc2f3fe2ceaab861c44ff963ac527f27e`, [CI run 48849893340](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48849893340), passed compilation, x64 PE validation, entry-point inspection and extracted ZIP allowlist/checksum verification. This replaces the previous candidate and includes concurrent-producer input handling, focus recovery and SDK extent checks. Core Windows/Linux and Linux designer tests passed at run 48849893301; subsequent documentation-only commit d408792 also passed core checks at run 48849900309.
+The latest verified candidate at the time of this document update is build commit `b1f48c9e70d75939ca22e0dfa71c9c831f70afb1`, [CI run 48853004501](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48853004501). It passed exact-header SDK adapter tests (including host/build rejection), x64 compilation, PE inspection and extracted ZIP verification. Core Windows/Linux and Linux designer tests passed at run 48853004376.
 
-- [Mod ZIP artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48849893340/artifacts/16557504669)
-- [Binary audit artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48849893340/artifacts/16559240163)
-- Inner mod ZIP SHA-256: `d29079050953a5f16abb01241407e40e2ab82d78f3eb28d648a8269bf1b7fb42`
-- DLL SHA-256: `276a7e4ce81c3f99bd35a530b956ff2bee9a1ecbf839cd45e6fc8f53f38f653b`
-- Direct PE dependencies: `imgui.dll` (host-provided, exact compatibility required) and `KERNEL32.dll`. No Qt or ModLard DLL imports.
-- Exports: `modsdk_mod_api` and `modsdk_mod_load`. No hot-unload support.
+- [Mod ZIP artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48853004501/artifacts/16559202465)
+- [Binary audit artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48853004501/artifacts/16558028155)
+- Inner mod ZIP SHA-256: `de3e448e438cac16e2dc95338bcdfc165536bd8efe8594a4f6008349d96accbb`
+- DLL SHA-256: `8c7fc11890c984ea2aa77cd6977588bc8ef69ed1c87ab0e3372330338647b66a`
+- Pinned SDK header SHA-256: `ca73f33404e291937c2efbfc2f6052233e23d9492ddad10d034846262bd47688`
 
-The SDK extent checks are compiled against the pinned SDK; behavior inside the real loader remains unverified. Do not treat the passing synthetic tests as actual callback or gameplay validation.
+**Package identity:** This guide is also copied into later builds as EXPERIMENTAL.md. The reference hashes above describe only the named historical candidate, not every subsequent package. For the downloaded package itself, use its BUILD.txt and SHA256SUMS.txt and the matching CI run. GitHub may wrap the inner ZIP in an outer archive. Artifacts expire after 14 days.
 
-GitHub may wrap the inner ZIP in an outer artifact archive; the ZIP checksum above applies to the inner ZIP. Artifacts are retained for 14 days. No actual host loading or game validation is implied. The public SDK lifecycle and overlay documentation could not be retrieved during the final audit; host compatibility, cleanup of partially registered callbacks and input-capture behavior remain verification gates.
+The earlier binary audit verified imgui.dll (host provided) and KERNEL32.dll imports, without Qt or ModLard. The current build passes the same audit gate. No hot-unload support. Exact-header tests confirm the capture function returns void, but do not demonstrate capture behavior or loader cleanup after a rejected registration. Host compatibility, input release, cleanup and actual FPS remain unverified.
 
 ## Handoff order
 
