@@ -1,0 +1,27 @@
+# Experimental gameplay validation
+
+This is an unreleased development build, not a compatibility promise. The first successful compilation was run 48841487822 at dfa17daf65afae12a50ec849841f5dda056ce7c4. The SDK archive is checksum-pinned. The binary was compiled for Windows x64 using ModSDK 1.6.0-beta.1; the same Windows DLL is the candidate for Proton. No Qt, designer, ModLard or game files are bundled.
+
+## Before a live test
+- Confirm the host's documented mod directory, API version, game build and manifest activation procedure. The current candidate admits game build 1794606036 and larp/darner host identifiers only. Do not bypass this gate to force an incompatible build.
+- Confirm permission to run the mod offline in story mode, and use an isolated mod installation; no original game files or saves may be modified.
+- The package is disabled by default. Do not enable until the host and build match. The loader's exact activation mechanism must be verified for the target host.
+- Preserve the package hash and source commit, report host/game versions, OS, Proton version where applicable, graphics settings and frame-generation state.
+- Stop testing if input capture cannot be released, the game stalls, the overlay is incorrect or the host reports an incompatibility. Remove only the mod-owned directory after exiting the host; never delete game data.
+
+## Acceptance checklist
+1. Cold start with no configuration or themes: no crash; no speed on foot; speed appears in vehicle; compare against a trustworthy reference including zero.
+2. Enter and leave a vehicle repeatedly. Verify invalid/stale speed disappears. Verify menus, pause, map, focus loss and return to game.
+3. F4 enters movement; arrows reposition; F4 saves and returns normal controls. Check screen edges, focus loss, restart and failed config save. Verify ordinary keys outside modal mode are unaffected.
+4. F11 lists four built-ins plus valid filenames. Select with arrows/Enter; cancel with Escape/F11. Verify input capture release in each case.
+5. Copy the supplied custom-bar.speedo into the mod's themes directory; reopen F11 and select. Restart; remove the selected theme while the host is closed; confirm fallback. Try malformed theme data in the mod-owned folder and confirm it is ignored.
+6. Repeat on Windows and Proton; no designer present. Check unload/exit by restarting the host; hot unloading is not supported by this candidate.
+7. Compare identical offline scenes with the mod disabled and enabled, including custom and built-in themes. Use identical resolution, settings and frame generation. Record at least three paired runs, median FPS and frame-time percentiles. Report uncertainty; target <1% FPS reduction and <0.2 ms render overhead, not guaranteed. Do not change graphics settings mid-comparison.
+
+## Report
+- Source commit / package SHA-256:
+- Host version / game build / API:
+- OS / Proton / GPU driver:
+- Checks 1–6 (pass, fail, not tested):
+- Baseline and overlay measurements:
+- Logs and reproduction steps (omit personal paths or credentials):
