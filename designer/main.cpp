@@ -20,6 +20,8 @@
 #include <QSaveFile>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QTemporaryDir>
+#include <QDebug>
 #include <QSpinBox>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -207,6 +209,60 @@ public:
         canvas_->edit_done=[this](bool ok){finish(ok,layers_->currentRow());};
         refresh(0);
     }
+    // Exercise the same widget signals and file operations as the editor.
+    // Only the interactive file-picker dialogs are bypassed in CI.
+    bool smoke_test(){
+        const auto press=[this](const QString& name){
+            for(auto* b:findChildren<QPushButton*>()){
+                if(b->text()==name&&b->isEnabled()){b->click();return true;}
+            }
+            return false;
+        };
+        const auto verify=[](bool ok,const char* label){
+            if(!ok)qWarning("Designer smoke failed: %s",label);
+            return ok;
+        };
+        if(!verify(layers_->count()==2,"initial layers"))return false;
+        kinds_->setCurrentIndex(static_cast<int>(LayerKind::rectangle));
+        if(!verify(press("Add layer")&&layers_->count()==3&&layers_->currentRow()==2,"add rectangle"))return false;
+        if(!verify(press("Up")&&layers_->currentRow()==1&&designer_.theme().layers[1].kind==LayerKind::rectangle,"reorder"))return false;
+        color_->setText("39d9ffff");fields_[0]->setValue(15);
+        if(!verify(press("Apply properties")&&designer_.theme().layers[1].color==0x39d9ffffu&&designer_.theme().layers[1].x==15,"apply properties"))return false;
+        const auto valid=designer_.export_text();
+        fields_[0]->setValue(199);
+        if(!verify(press("Apply properties")&&designer_.export_text()==valid,"reject invalid geometry"))return false;
+        if(!verify(press("Undo")&&designer_.theme().layers[1].x==20,"undo edit"))return false;
+        if(!verify(press("Redo")&&designer_.export_text()==valid,"redo edit"))return false;
+        range_->setValue(250);
+        if(!verify(press("Apply gauge range")&&designer_.theme().max_mph==250,"gauge range"))return false;
+        QTemporaryDir folder;
+        if(!verify(folder.isValid(),"temporary export folder"))return false;
+        const auto filename=folder.filePath("Smoke-Test.speedo");
+        const auto saved=designer_.export_text();
+        if(!verify(export_path(filename),"export file"))return false;
+        if(!verify(!export_path(folder.filePath("Invalid Name.speedo"))&&!QFileInfo::exists(folder.filePath("Invalid Name.speedo")),"reject incompatible filename"))return false;
+        if(!verify(press("New")&&layers_->count()==2,"new design"))return false;
+        if(!verify(import_path(filename)&&designer_.export_text()==saved&&layers_->count()==3,"reimport exported design"))return false;
+        QFile invalid(folder.filePath("Bad.speedo"));
+        if(!verify(invalid.open(QIODevice::WriteOnly),"create invalid fixture"))return false;
+        invalid.write("version 2\n");invalid.close();
+        if(!verify(!import_path(invalid.fileName())&&designer_.export_text()==saved,"reject invalid import"))return false;
+        for(auto* combo:findChildren<QComboBox*>()){
+            if(combo->count()==4&&combo->itemText(0)=="Digital Sport"){
+                constexpr std::array<int,4> counts={4,15,2,5};
+                for(int i=0;i<4;++i){
+                    combo->setCurrentIndex(i);
+                    if(!verify(press("Use template")&&layers_->count()==counts[std::size_t(i)],"choose template"))return false;
+                }
+            }
+            if(combo->count()==2&&combo->itemText(0)=="MPH")combo->setCurrentIndex(1);
+        }
+        for(auto* slider:findChildren<QSlider*>())slider->setValue(120);
+        if(!verify(canvas_->mph==120&&canvas_->unit==Unit::kmh,"preview controls"))return false;
+        QApplication::processEvents();
+        QPixmap preview(size());render(&preview);
+        return verify(!preview.isNull(),"render edited preview");
+    }
 private:
     static QPushButton* button(const char* text,QHBoxLayout* row){auto* b=new QPushButton(text);row->addWidget(b);return b;}
     void refresh(int selected){
@@ -256,12 +312,15 @@ private:
     }
     void import_file(){
         const auto path=QFileDialog::getOpenFileName(this,"Import speedometer",{},"Speedometer (*.speedo)");
-        if(path.isEmpty())return;
+        if(!path.isEmpty())import_path(path);
+    }
+    bool import_path(const QString& path){
         QFile file(path);
-        if(!file.open(QIODevice::ReadOnly)){status_->setText("Cannot open theme");return;}
+        if(!file.open(QIODevice::ReadOnly)){status_->setText("Cannot open theme");return false;}
         const auto bytes=file.read(8193);
-        if(file.error()!=QFileDevice::NoError||bytes.size()>8192||!file.atEnd()){status_->setText("Unreadable or oversized theme");return;}
-        finish(designer_.import_text(std::string_view(bytes.constData(),std::size_t(bytes.size()))),0);
+        if(file.error()!=QFileDevice::NoError||bytes.size()>8192||!file.atEnd()){status_->setText("Unreadable or oversized theme");return false;}
+        const bool ok=designer_.import_text(std::string_view(bytes.constData(),std::size_t(bytes.size())));
+        finish(ok,0);return ok;
     }
     void export_file(){
         QFileDialog dialog(this,"Export speedometer");
@@ -273,25 +332,26 @@ private:
         if(dialog.exec()!=QDialog::Accepted)return;
         const auto paths=dialog.selectedFiles();
         if(paths.size()!=1)return;
-        const auto path=paths.front();
-        if(path.isEmpty())return;
+        if(!paths.front().isEmpty())export_path(paths.front());
+    }
+    bool export_path(const QString& path){
         // Never report a successful export for a filename the mod ignores.
         // Reject rather than silently rename: the dialog's overwrite prompt
         // applies to the original path.
         if(!path.endsWith(".speedo",Qt::CaseSensitive)){
-            status_->setText("Use the lowercase .speedo extension");return;
+            status_->setText("Use the lowercase .speedo extension");return false;
         }
         const auto filename=QFileInfo(path).fileName().toUtf8();
         if(!valid_theme_filename(std::string_view(filename.constData(),std::size_t(filename.size())))){
-            status_->setText("Use 1-64 letters, digits, hyphens or underscores before .speedo; avoid reserved names");return;
+            status_->setText("Use 1-64 letters, digits, hyphens or underscores before .speedo; avoid reserved names");return false;
         }
         const auto bytes=designer_.export_text();
         QSaveFile file(path);file.setDirectWriteFallback(false);
         if(bytes.empty()||!file.open(QIODevice::WriteOnly)||
             file.write(bytes.data(),qint64(bytes.size()))!=qint64(bytes.size())||!file.commit()){
-            status_->setText("Export failed");return;
+            status_->setText("Export failed");return false;
         }
-        status_->setText("Theme exported");
+        status_->setText("Theme exported");return true;
     }
     Designer designer_;Canvas* canvas_;
     QListWidget* layers_{};QComboBox* kinds_{};QPushButton *undo_{},*redo_{};
@@ -305,8 +365,7 @@ int main(int argc,char** argv){
     window.show();
     if(app.arguments().contains("--smoke-test")){
         app.processEvents();
-        QPixmap preview(window.size());window.render(&preview);
-        return preview.isNull()?1:0;
+        return window.smoke_test()?0:1;
     }
     return app.exec();
 }
