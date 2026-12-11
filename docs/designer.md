@@ -10,6 +10,14 @@ Current model features:
 - Preview simulated speed in either unit using the exact runtime layout generator.
 - Export a portable .speedo document.
 
-Next: choose and build the desktop frontend. Keep selection state and pointer interaction in the frontend; commit a drag as one edit at pointer release. Provide layer list, inspector, clipped canvas, color/opacity controls, simulated speed slider, and explicit file dialogs. Do not include the editor in the runtime module. Import/export file path policy and atomic replacement are still needed.
+## Experimental Qt 6 frontend
 
-This is an editor model, not an installable GUI or a playable mod.
+The optional desktop frontend now has a layer list, properties inspector, color dialog, clipped canvas, selected-layer anchor dragging, range controls, undo/redo and simulated speed. Dragging the selected anchor commits one edit on release. Import uses a bounded read; export uses QSaveFile without direct-write fallback. Qt is not a dependency of the game runtime.
+
+Build with Qt 6 Widgets development headers installed:
+
+    cmake -S . -B build -DSPEEDO_BUILD_DESIGNER=ON
+    cmake --build build --config Release
+    ctest --test-dir build -C Release --output-on-failure
+
+Linux CI includes an offscreen startup/paint smoke test. Windows GUI compilation and interactive UX testing are still pending; Windows core CI remains independent. Preview fonts may differ from the eventual host ImGui font. No PNG assets or built-in preset import yet. The editor exports data-only .speedo files, not a playable mod.
