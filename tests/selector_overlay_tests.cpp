@@ -42,9 +42,9 @@ int main(){
     Recorder tiny;tiny.width=100;tiny.height=80;render_selector(snapshot,tiny.width,tiny.height,tiny);
     check(tiny.geometry_ok&&tiny.texts==10,"small viewport fits");
     Recorder invalid;render_selector(snapshot,0,1080,invalid);check(invalid.texts==0,"invalid viewport ignored");
-    event(ControlKey::escape);event(ControlKey::f4_down);event(ControlKey::left);
+    event(ControlKey::escape);event(ControlKey::f4);event(ControlKey::left);
     mailbox.publish(make_ui_snapshot(c,p));
-    check(mailbox.try_read(snapshot)&&!snapshot.selector_open&&snapshot.x_percent==94,"movement snapshot updated");
+    check(mailbox.try_read(snapshot)&&!snapshot.selector_open&&snapshot.moving&&snapshot.x_percent==94,"movement snapshot updated");
     check(snapshot.viewport(1920,1080).x==viewport_for(p,1920,1080).x,"position applied");
     return failures?1:0;
 }
