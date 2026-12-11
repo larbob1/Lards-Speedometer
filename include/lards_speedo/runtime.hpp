@@ -36,7 +36,7 @@ public:
         KeyResult result;
         const bool was_open=controls_.selector_open();
         const auto old_highlight=controls_.highlighted();
-        if(key==ControlKey::f2&&!was_open)
+        if(key==ControlKey::f11&&!was_open)
             result.refresh=catalog_.refresh(root_/"themes");
         const auto action=controls_.handle(key,preferences_,bridge_,catalog_);
         result.changed=action.changed||was_open!=controls_.selector_open()||
