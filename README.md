@@ -11,7 +11,7 @@ A free, open-source, customizable speedometer for Grand Theft Auto VI story mode
 - Saves your chosen speedometer and position.
 - Optional standalone designer for creating and editing custom speedometers.
 
-The mod displays vehicle speed without changing vehicle physics or gameplay. The designer and ModLard are not required to use the mod or import speedometers.
+The mod displays vehicle speed without changing vehicle physics or gameplay. The designer is not required to use the mod or import speedometers.
 
 ## Download and install
 
