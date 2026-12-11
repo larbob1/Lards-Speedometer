@@ -1,5 +1,6 @@
 #pragma once
 #include "render.hpp"
+#include "selector_overlay.hpp"
 #include <imgui.h>
 #include <cfloat>
 
@@ -32,6 +33,13 @@ public:
         const ImVec2 extent=font->CalcTextSizeA(size,FLT_MAX,0,value);
         draw_.AddText(font,size,ImVec2(x-extent.x*0.5f,y-extent.y*0.5f),color(rgba),value);
     }
+    void text_fit(float x,float y,float size,std::uint32_t rgba,const char* value,float max_width) {
+        ImFont* font=ImGui::GetFont();
+        if(!font||size<=0||max_width<=0)return;
+        const auto extent=font->CalcTextSizeA(size,FLT_MAX,0,value);
+        if(extent.x>max_width)size*=max_width/extent.x;
+        text(x,y,size,rgba,value);
+    }
 private:
     ImDrawList& draw_;
 };
@@ -41,6 +49,13 @@ inline void draw_imgui(const Layout& layout,const Viewport& viewport) {
     if(auto* draw=ImGui::GetForegroundDrawList()) {
         ImGuiSink sink(*draw);
         render(layout,viewport,sink);
+    }
+}
+inline void draw_selector_imgui(const UiSnapshot& ui,float width,float height) {
+    if(!ui.selector_open||!ImGui::GetCurrentContext())return;
+    if(auto* draw=ImGui::GetForegroundDrawList()) {
+        ImGuiSink sink(*draw);
+        render_selector(ui,width,height,sink);
     }
 }
 } // namespace lards_speedo
