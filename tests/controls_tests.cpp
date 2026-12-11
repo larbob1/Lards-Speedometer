@@ -1,0 +1,49 @@
+#include "lards_speedo/controls.hpp"
+#include <iostream>
+using namespace lards_speedo;
+namespace fs=std::filesystem;
+int main(){
+    int failures=0;
+    auto check=[&](bool ok,const char* msg){if(!ok){++failures;std::cerr<<msg<<'\n';}};
+    const auto root=fs::temp_directory_path()/("speedo-controls-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code ec;
+    if(!fs::create_directory(root,ec)||ec)return 1;
+    struct Cleanup{fs::path path;~Cleanup(){std::error_code e;fs::remove_all(path,e);}} cleanup{root};
+    {std::ofstream f(root/"NeonSport.speedo");f<<"version 1\nspeed 100 50 40 ffffffff\ntext 100 80 12 ffffffff NEON\n";}
+    ThemeCatalog catalog;check(catalog.refresh(root)==CatalogStatus::ok,"catalog");
+    Preferences p;Bridge bridge;Controls c;
+    auto key=[&](ControlKey k){return c.handle(k,p,bridge,catalog);};
+    check(!key(ControlKey::left).changed&&p.x_percent==95,"unmodified arrows ignored");
+    key(ControlKey::f1_down);
+    check(c.moving()&&key(ControlKey::left).changed&&p.x_percent==94,"hold F1 left");
+    check(key(ControlKey::up).changed&&p.y_percent==84,"hold F1 up");
+    for(int i=0;i<120;++i)key(ControlKey::left);
+    check(p.x_percent==0&&!key(ControlKey::left).changed,"clamp position");
+    check(key(ControlKey::f1_up).save&&!c.moving(),"save once on release");
+    check(!key(ControlKey::f1_up).save,"no duplicate save");
+    key(ControlKey::f2);
+    check(c.selector_open()&&c.choices().size()==5&&c.highlighted()==2,"opens on current theme");
+    check(c.choices()[4].label=="NeonSport.speedo","exact custom filename");
+    key(ControlKey::down);key(ControlKey::down);
+    check(c.highlighted()==4&&p.custom_filename.empty(),"arrows highlight without changing");
+    check(key(ControlKey::enter).save&&!c.selector_open()&&p.custom_filename=="NeonSport.speedo","confirm community");
+    const Bridge::Time now{};bridge.tick(now,[]{return Telemetry{20,true,true};});
+    check(std::string_view(bridge.frame(now).commands[1].label.data())=="NEON","community activated");
+    key(ControlKey::f2);
+    check(c.highlighted()==4,"reopen current custom");
+    key(ControlKey::down);check(c.highlighted()==0,"wrap selection");
+    key(ControlKey::escape);check(!c.selector_open()&&p.custom_filename=="NeonSport.speedo","cancel");
+    key(ControlKey::f2);key(ControlKey::down);
+    check(key(ControlKey::enter).save&&p.custom_filename.empty()&&p.display.theme==Theme::digital_sport,"switch builtin");
+    key(ControlKey::f2);key(ControlKey::f1_down);
+    check(!c.moving(),"selector takes precedence");
+    key(ControlKey::f2);check(!c.selector_open(),"F2 closes");
+    key(ControlKey::f1_down);key(ControlKey::right);
+    check(key(ControlKey::focus_lost).save&&!c.moving(),"focus loss clears movement and saves");
+    check(!key(ControlKey::right).changed,"no stuck keys");
+    key(ControlKey::f2);key(ControlKey::up);
+    fs::remove(root/"NeonSport.speedo");catalog.refresh(root);
+    check(!key(ControlKey::enter).save&&c.selector_open()&&p.custom_filename.empty(),"removed theme rejected");
+    key(ControlKey::focus_lost);check(!c.selector_open(),"focus loss closes list");
+    return failures?1:0;
+}
