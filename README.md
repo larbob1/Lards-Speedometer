@@ -30,7 +30,7 @@ Requires a compatible ModSDK 1.6 host and game build `1794606036`. The experimen
 Change units, size and opacity in `speedo.conf`.
 
 ## Import speedometers
-1. Copy a downloaded `.speedo` file into `lards-speedo/themes/`.
+1. Copy a downloaded `.speedo` file into `lards-speedo/themes/`. Use a name such as `My-Speedometer.speedo` (letters, numbers, hyphens or underscores).
 2. Press F11, select its filename and press Enter.
 
 ## Designer
