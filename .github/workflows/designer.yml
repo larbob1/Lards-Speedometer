@@ -98,5 +98,28 @@ jobs:
             Get-Content $stdout -ErrorAction SilentlyContinue
             if ($process.ExitCode -ne 0) { throw "Staged $platform smoke test failed: $($process.ExitCode)" }
           }
-      # Do not redistribute the Qt runtime until its redistribution obligations
-      # have been reviewed. The staged Windows bundle is CI-only for now.
+      # Publish our own executable only. The separately staged Qt runtime
+      # remains CI-only until third-party redistribution review is complete.
+      - name: Package Windows designer (external Qt required)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = 'dist/LardsSpeedoDesigner'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item 'build/Release/speedo_designer.exe' "$stage/speedo_designer.exe"
+          Copy-Item 'designer/README.md' "$stage/README.md"
+          Copy-Item 'LICENSE' "$stage/LICENSE"
+          "Source: $env:GITHUB_SHA" | Set-Content "$stage/BUILD.txt"
+          "Windows x64; Qt 6.8.3 MSVC 2022 x64 runtime and compatible VC++ x64 runtime required; not included." | Add-Content "$stage/BUILD.txt"
+          $files = @(Get-ChildItem $stage -Recurse -File | Sort-Object Name)
+          if ($files.Count -ne 4 -or @($files | Where-Object { $_.Extension -eq '.dll' }).Count -ne 0) { throw 'Unexpected package files' }
+          $files | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+          } | Set-Content "$stage/SHA256SUMS.txt" -Encoding ascii
+          Compress-Archive -Path $stage -DestinationPath 'dist/LardsSpeedoDesigner-windows-x64-external-qt.zip'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LardsSpeedoDesigner-windows-x64-external-qt
+          path: dist/LardsSpeedoDesigner-windows-x64-external-qt.zip
+          if-no-files-found: error
+          retention-days: 14
