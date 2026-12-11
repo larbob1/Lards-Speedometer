@@ -1,9 +1,10 @@
 # Custom speedometer design roadmap
 
-Status: approved feature direction; format, editor and loader not implemented yet.
+Status: format, validation, runtime layout activation, stream import/export and experimental designer implemented; runtime file discovery, selection UI, persistent selection and live game adapter pending.
 
 ## User-facing goals
 - Retain four built-in presets and allow independent user-defined themes.
+- Installing, running and importing themes into the mod never requires the designer or Qt. The mod directly discovers and validates downloaded .speedo files; users select them in the mod's own settings. The designer is an optional creation/editing tool only.
 - Create a theme from scratch or duplicate a preset; edit layers, sizes, positions, colors, opacity, labels, gauge ranges, tick marks, needles, arcs, bars, and numeric speed/unit displays.
 - Allow optional local PNG artwork after a bounded, validated asset pipeline is implemented. No executable plugins, scripts, shaders, remote resources or game-memory access in themes.
 - Provide an offline visual editor with simulated speed, live preview, undo/redo, import/export and a reset-to-default action. Prefer a standalone editor so it adds no gameplay-time overhead.
