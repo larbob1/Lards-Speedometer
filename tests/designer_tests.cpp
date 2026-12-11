@@ -42,5 +42,25 @@ int main(){
     Designer full;
     for(unsigned i=2;i<32;++i)check(full.add(rect),"fill layer capacity");
     check(!full.add(rect)&&full.theme().count==32,"layer budget");
+    Designer templates;
+    const auto blank=templates.export_text();
+    constexpr std::array<Theme,4> presets={Theme::digital_sport,Theme::classic_analog,Theme::minimal,Theme::vice_neon};
+    constexpr std::array<std::size_t,4> counts={4,15,2,5};
+    for(std::size_t i=0;i<presets.size();++i){
+        check(templates.use_template(presets[i])&&templates.theme().count==counts[i],"template valid");
+        const auto data=templates.export_text();
+        CustomTheme parsed;
+        check(!data.empty()&&parse_custom_theme(data,parsed)&&export_custom_theme(parsed)==data,"template export roundtrip");
+        for(auto unit:{Unit::mph,Unit::kmh}){
+            for(double mps:{0.0,20.0,90.0}){
+                const auto view=templates.preview(mps,unit);
+                check(view.count>0&&view.count<=counts[i],"template preview bounded");
+            }
+        }
+        check(templates.undo()&&templates.export_text()==blank,"template selection undoable");
+        check(templates.redo()&&templates.export_text()==data,"template redo");
+        check(templates.undo(),"restore blank for next template");
+    }
+    check(!templates.use_template(static_cast<Theme>(255))&&templates.export_text()==blank,"invalid template preserves design");
     return failures?1:0;
 }
