@@ -1,4 +1,5 @@
 #include "lards_speedo/modsdk_speed.hpp"
+#include "lards_speedo/modsdk_compat.hpp"
 #include <iostream>
 #include <type_traits>
 #include <utility>
@@ -75,5 +76,17 @@ int main(){
     bad_signature=true;if(adapter.initialize(&api,&identity))return 13;
     calls=0;if(adapter.read().valid||calls!=0)return 14;
     bad_signature=false;if(!adapter.initialize(&api,&identity)||!adapter.read().valid)return 15;
+    modsdk_game game{};
+    game.size=sizeof(game);game.host="larp";game.build="1794606036";
+    if(!supported_modsdk_game(&game))return 16;
+    game.host="darner";if(!supported_modsdk_game(&game))return 17;
+    game.host="unknown";if(supported_modsdk_game(&game))return 18;
+    game.host=nullptr;if(supported_modsdk_game(&game))return 19;
+    game.host="larp";game.build="unknown";if(supported_modsdk_game(&game))return 20;
+    game.build=nullptr;if(supported_modsdk_game(&game))return 21;
+    game.build="1794606036";game.size=offsetof(modsdk_game,host);
+    if(supported_modsdk_game(&game)||supported_modsdk_game(nullptr))return 22;
+    game.size=offsetof(modsdk_game,build);
+    if(supported_modsdk_game(&game))return 23;
     std::cout<<"Pinned SDK adapter tests passed\n";
 }
