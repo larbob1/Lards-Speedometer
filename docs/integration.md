@@ -18,7 +18,10 @@ The core and draw-command layout are independent of the host. No live adapter is
 ## Designer-independent runtime acceptance gate
 - Build and package the mod without SPEEDO_BUILD_DESIGNER or Qt; verify runtime binaries have no Qt dependency.
 - Built-in presets work with no theme directory or designer installed.
-- Users can place a .speedo file in a mod-owned themes directory and select it using the mod's own settings interface. A refresh/import action must be independent of the designer; no external app or network service is needed.
+- Users can place a .speedo file in a mod-owned themes directory and select it using the F2 theme selector. Refresh the catalog before opening the selector on a control thread; this must be independent of the designer; no external app or network service is needed.
 - Discover and parse bounded files on a control path, not the render callback. Reject malformed files and unsafe paths, retain the current valid theme on failure, and provide a built-in fallback when a saved custom theme is missing.
 - Persist the selected theme and reload on startup; no original game files or saves are changed.
 - Test the entire flow on a clean installation without the designer, including restart, invalid import, switching back to a built-in preset, Windows and Proton. Ship the designer separately.
+
+## Keyboard integration
+Use verified host key callbacks and overlay rendering only. F1 down/up controls position mode; arrows move by one percentage point per event (host repeats may be rate-limited). F2 toggles the selector; arrows highlight, Enter confirms, Escape closes. Ignore F2 repeat events. Save on F1 release or confirmed selection, not every movement event. Clear held state on focus loss. Do not poll global keyboard state or install new hooks. Keep existing unit, size and opacity options in the config file. Publish position and list snapshots to the render thread without filesystem I/O. Built-ins have display names; custom themes use exact filenames. Test conflicts with normal host key bindings. ModLard support is not required.
