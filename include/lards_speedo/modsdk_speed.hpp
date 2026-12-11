@@ -2,6 +2,7 @@
 #include "native_speed.hpp"
 #include <modsdk/modsdk.h>
 #include <cstddef>
+#include <algorithm>
 
 namespace lards_speedo {
 // Compile against the actual SDK header. The host owns this API and mod handle.
@@ -9,8 +10,16 @@ class ModSdkSpeed {
 public:
     bool initialize(const modsdk_api* api,modsdk_mod* self){
         api_=nullptr;self_=nullptr;
-        if(!api||!self||api->major!=1||api->minor<6||
-            api->size<offsetof(modsdk_api,native_cells)+sizeof(api->native_cells)||
+        // Guard every member read; do not assume the newest field is last.
+        constexpr auto version_end=std::max({
+            offsetof(modsdk_api,major)+sizeof(api->major),
+            offsetof(modsdk_api,minor)+sizeof(api->minor)});
+        constexpr auto native_end=std::max({
+            offsetof(modsdk_api,native_hash)+sizeof(api->native_hash),
+            offsetof(modsdk_api,native_cells)+sizeof(api->native_cells),
+            offsetof(modsdk_api,native_call)+sizeof(api->native_call)});
+        if(!api||!self||api->size<version_end||
+            api->major!=1||api->minor<6||api->size<native_end||
             !api->native_hash||!api->native_cells||!api->native_call)return false;
         if(!reader_.initialize(
             [&](const char* name){return api->native_hash(name);},
