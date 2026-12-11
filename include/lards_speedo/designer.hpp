@@ -1,5 +1,6 @@
 #pragma once
 #include "theme_export.hpp"
+#include "builtin_templates.hpp"
 #include <array>
 #include <cstddef>
 #include <utility>
@@ -30,6 +31,10 @@ public:
         }
         push(undo_,undo_count_,current_);
         current_=candidate;redo_count_=0;return true;
+    }
+    bool use_template(Theme choice) noexcept {
+        CustomTheme candidate;
+        return builtin_template(choice,candidate)&&replace_theme(candidate);
     }
     bool import_text(std::string_view text) noexcept {
         CustomTheme candidate;
