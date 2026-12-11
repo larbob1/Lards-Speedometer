@@ -17,7 +17,7 @@ The mod displays vehicle speed without changing vehicle physics or gameplay. The
 
 **Experimental build:** Automated tests and compilation have passed, but in-game compatibility and performance have not yet been verified.
 
-1. Download the [experimental Windows x64 mod ZIP](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900136/artifacts/16561565217). 
+1. Download the [experimental Windows x64 mod ZIP](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48856327776/artifacts/16561560534). 
 2. With the game closed, verify that your mod loader supports the required ModSDK API and game build.
 3. Extract the `lards-speedo` folder into your compatible loader's documented mods directory.
 4. The mod is disabled by default. Enable it using the loader's documented activation procedure only after compatibility is confirmed.
