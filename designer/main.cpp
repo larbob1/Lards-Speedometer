@@ -1,0 +1,282 @@
+#include "lards_speedo/designer.hpp"
+#include "lards_speedo/render.hpp"
+#include <QApplication>
+#include <QColorDialog>
+#include <QComboBox>
+#include <QFile>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPixmap>
+#include <QPolygonF>
+#include <QPushButton>
+#include <QSaveFile>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QSpinBox>
+#include <QVBoxLayout>
+#include <QWidget>
+#include <functional>
+#include <optional>
+
+using namespace lards_speedo;
+namespace {
+constexpr const char* names[]={"Speed","Units","Text","Rectangle","Speed bar","Line","Arc","Speed arc","Needle"};
+QColor color_of(std::uint32_t c){return QColor((c>>24)&255,(c>>16)&255,(c>>8)&255,c&255);}
+std::uint32_t packed(const QColor& c){
+    return (std::uint32_t(c.red())<<24)|(std::uint32_t(c.green())<<16)|
+        (std::uint32_t(c.blue())<<8)|std::uint32_t(c.alpha());
+}
+Layer starter(LayerKind k){
+    Layer l{k,100,60,24,0,0,0,0xffffffffu,{}};
+    switch(k){
+    case LayerKind::text: std::copy_n("LABEL",5,l.text.begin());break;
+    case LayerKind::rectangle: case LayerKind::bar: l.x=20;l.y=100;l.a=160;l.b=8;break;
+    case LayerKind::line:l.a=140;l.b=90;l.c=2;break;
+    case LayerKind::arc:case LayerKind::sweep:case LayerKind::needle:l.a=40;l.b=135;l.c=270;l.d=3;break;
+    default:break;
+    }
+    return l;
+}
+class PainterSink {
+public:
+    explicit PainterSink(QPainter& p):p_(p){}
+    void line(float x,float y,float x2,float y2,float w,std::uint32_t c){
+        QPen pen(color_of(c));pen.setWidthF(w);p_.setPen(pen);
+        p_.drawLine(QPointF(x,y),QPointF(x2,y2));
+    }
+    void rectangle(float x,float y,float w,float h,std::uint32_t c){
+        p_.fillRect(QRectF(x,y,w,h),color_of(c));
+    }
+    void arc(float x,float y,float r,float start,float end,float w,std::uint32_t c){
+        if(end<=start)return;
+        constexpr double rad=3.14159265358979323846/180.0;
+        const int n=std::clamp(static_cast<int>(std::ceil((end-start)/6.0f)),2,64);
+        QPolygonF points;
+        for(int i=0;i<=n;++i){
+            const double a=(start+(end-start)*i/n)*rad;
+            points.append(QPointF(x+r*std::cos(a),y+r*std::sin(a)));
+        }
+        QPen pen(color_of(c));pen.setWidthF(w);p_.setPen(pen);p_.drawPolyline(points);
+    }
+    void text(float x,float y,float size,std::uint32_t c,const char* value){
+        QFont f=p_.font();f.setPixelSize(std::max(1,static_cast<int>(std::round(size))));
+        p_.setFont(f);p_.setPen(color_of(c));const QString str=QString::fromLatin1(value);
+        const QFontMetricsF m(f);
+        p_.drawText(QPointF(x-m.horizontalAdvance(str)/2,y+(m.ascent()-m.descent())/2),str);
+    }
+private: QPainter& p_;
+};
+
+class Canvas final:public QWidget {
+public:
+    explicit Canvas(Designer& d):d_(d){setMinimumSize(320,220);}
+    int selected=-1;
+    int mph=87;
+    Unit unit=Unit::mph;
+    std::function<void(bool)> edit_done;
+    void cancel_drag(){draft_.reset();update();}
+protected:
+    void paintEvent(QPaintEvent*) override{
+        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        p.fillRect(rect(),QColor("#20252e"));
+        const auto v=view();
+        const QRectF bounds(v.x,v.y,200*v.scale,120*v.scale);
+        p.fillRect(bounds,QColor("#10141b"));
+        p.setClipRect(bounds);
+        auto theme=d_.theme();
+        if(draft_&&selected>=0&&std::size_t(selected)<theme.count)theme.layers[std::size_t(selected)]=*draft_;
+        Settings s;s.unit=unit;
+        const auto display=make_display({mph*0.44704,true,true},s);
+        const auto layout=make_custom_layout(display,theme);
+        PainterSink sink(p);render(layout,v,sink);
+        if(selected>=0&&std::size_t(selected)<theme.count){
+            const auto& l=theme.layers[std::size_t(selected)];
+            QPen pen(QColor("#39d9ff"));pen.setWidth(1);p.setPen(pen);p.setBrush(Qt::NoBrush);
+            p.drawEllipse(QPointF(v.x+l.x*v.scale,v.y+l.y*v.scale),5,5);
+        }
+        p.setClipping(false);p.setPen(QColor("#657180"));p.drawRect(bounds);
+    }
+    void mousePressEvent(QMouseEvent* event) override{
+        if(event->button()!=Qt::LeftButton||selected<0||std::size_t(selected)>=d_.theme().count)return;
+        const auto& l=d_.theme().layers[std::size_t(selected)];
+        const auto v=view();const auto pt=event->position();
+        const double dx=pt.x()-(v.x+l.x*v.scale),dy=pt.y()-(v.y+l.y*v.scale);
+        if(dx*dx+dy*dy>144)return;
+        origin_=pt;original_=l;draft_=l;drag_scale_=v.scale;
+    }
+    void mouseMoveEvent(QMouseEvent* event) override{
+        if(!draft_)return;
+        const auto delta=event->position()-origin_;
+        Layer next=original_;
+        const int dx=static_cast<int>(std::round(delta.x()/drag_scale_));
+        const int dy=static_cast<int>(std::round(delta.y()/drag_scale_));
+        next.x+=dx;next.y+=dy;
+        if(next.kind==LayerKind::line){next.a+=dx;next.b+=dy;}
+        if(theme_detail::layer_valid(next)){draft_=next;update();}
+    }
+    void mouseReleaseEvent(QMouseEvent* event) override{
+        if(event->button()!=Qt::LeftButton||!draft_)return;
+        const Layer next=*draft_;draft_.reset();
+        const bool moved=next.x!=original_.x||next.y!=original_.y;
+        bool ok=true;
+        if(moved)ok=selected>=0&&d_.edit(std::size_t(selected),next);
+        if(edit_done)edit_done(ok);
+        update();
+    }
+private:
+    Viewport view() const {
+        const float scale=std::max(0.1f,std::min((width()-24)/200.0f,(height()-24)/120.0f));
+        return {(width()-200*scale)/2,(height()-120*scale)/2,scale,1};
+    }
+    Designer& d_;std::optional<Layer> draft_;Layer original_{};QPointF origin_;float drag_scale_=1;
+};
+class Window final:public QWidget {
+public:
+    Window():canvas_(new Canvas(designer_)){
+        setWindowTitle("Lard's Speedo Designer");
+        resize(1060,580);
+        auto* root=new QVBoxLayout(this);
+        auto* toolbar=new QHBoxLayout;root->addLayout(toolbar);
+        auto* open=button("Import",toolbar);auto* save=button("Export",toolbar);
+        undo_=button("Undo",toolbar);redo_=button("Redo",toolbar);
+        auto* reset=button("New",toolbar);toolbar->addStretch();
+        auto* body=new QHBoxLayout;root->addLayout(body,1);
+        auto* left=new QVBoxLayout;body->addLayout(left,1);
+        left->addWidget(new QLabel("Layers (back to front)"));
+        layers_=new QListWidget;left->addWidget(layers_,1);
+        kinds_=new QComboBox;for(auto name:names)kinds_->addItem(name);left->addWidget(kinds_);
+        auto* add=new QPushButton("Add layer");left->addWidget(add);
+        auto* order=new QHBoxLayout;left->addLayout(order);
+        auto* up=button("Up",order);auto* down=button("Down",order);auto* remove=button("Delete",order);
+        auto* middle=new QVBoxLayout;body->addLayout(middle,3);middle->addWidget(canvas_,1);
+        middle->addWidget(new QLabel("Drag the selected layer's cyan anchor to move it."));
+        auto* preview=new QHBoxLayout;middle->addLayout(preview);
+        preview->addWidget(new QLabel("Simulated MPH"));
+        auto* slider=new QSlider(Qt::Horizontal);slider->setRange(0,1000);slider->setValue(87);preview->addWidget(slider,1);
+        auto* reading=new QLabel("87");preview->addWidget(reading);
+        auto* units=new QComboBox;units->addItems({"MPH","km/h"});preview->addWidget(units);
+        auto* right=new QVBoxLayout;body->addLayout(right,2);
+        right->addWidget(new QLabel("Selected layer properties"));
+        auto* form=new QFormLayout;right->addLayout(form);
+        const char* field_names[]={"X","Y","A","B","C","D"};
+        for(int i=0;i<6;++i){fields_[i]=new QSpinBox;fields_[i]->setRange(-1000,1000);
+            field_labels_[i]=new QLabel(field_names[i]);form->addRow(field_labels_[i],fields_[i]);}
+        text_=new QLineEdit;text_->setMaxLength(15);form->addRow("Text",text_);
+        color_=new QLineEdit;color_->setMaxLength(8);form->addRow("RGBA hex",color_);
+        auto* picker=new QPushButton("Choose color");right->addWidget(picker);
+        auto* apply=new QPushButton("Apply properties");right->addWidget(apply);
+        range_=new QSpinBox;range_->setRange(10,1000);form->addRow("Gauge range MPH",range_);
+        auto* set_range=new QPushButton("Apply gauge range");right->addWidget(set_range);
+        right->addStretch();
+        status_=new QLabel;root->addWidget(status_);
+        connect(layers_,&QListWidget::currentRowChanged,this,[this](int i){canvas_->cancel_drag();canvas_->selected=i;inspect();canvas_->update();});
+        connect(add,&QPushButton::clicked,this,[this]{const bool ok=designer_.add(starter(static_cast<LayerKind>(kinds_->currentIndex())));finish(ok,ok?int(designer_.theme().count)-1:layers_->currentRow());});
+        connect(remove,&QPushButton::clicked,this,[this]{const int i=layers_->currentRow();finish(i>=0&&designer_.remove(std::size_t(i)),i);});
+        connect(up,&QPushButton::clicked,this,[this]{move(-1);});
+        connect(down,&QPushButton::clicked,this,[this]{move(1);});
+        connect(undo_,&QPushButton::clicked,this,[this]{finish(designer_.undo(),layers_->currentRow());});
+        connect(redo_,&QPushButton::clicked,this,[this]{finish(designer_.redo(),layers_->currentRow());});
+        connect(reset,&QPushButton::clicked,this,[this]{Designer fresh;finish(designer_.replace_theme(fresh.theme()),0);});
+        connect(slider,&QSlider::valueChanged,this,[this,reading](int n){canvas_->mph=n;reading->setText(QString::number(n));canvas_->update();});
+        connect(units,&QComboBox::currentIndexChanged,this,[this](int n){canvas_->unit=n?Unit::kmh:Unit::mph;canvas_->update();});
+        connect(picker,&QPushButton::clicked,this,[this]{bool ok=false;auto c=color_->text().toUInt(&ok,16);
+            const auto selected=QColorDialog::getColor(ok?color_of(c):QColor(Qt::white),this,"Layer color",QColorDialog::ShowAlphaChannel);
+            if(selected.isValid())color_->setText(QString("%1").arg(packed(selected),8,16,QChar('0')));});
+        connect(apply,&QPushButton::clicked,this,[this]{apply_properties();});
+        connect(set_range,&QPushButton::clicked,this,[this]{finish(designer_.set_range(unsigned(range_->value())),layers_->currentRow());});
+        connect(open,&QPushButton::clicked,this,[this]{import_file();});
+        connect(save,&QPushButton::clicked,this,[this]{export_file();});
+        canvas_->edit_done=[this](bool ok){finish(ok,layers_->currentRow());};
+        refresh(0);
+    }
+private:
+    static QPushButton* button(const char* text,QHBoxLayout* row){auto* b=new QPushButton(text);row->addWidget(b);return b;}
+    void refresh(int selected){
+        canvas_->cancel_drag();
+        const QSignalBlocker block(layers_);layers_->clear();
+        for(std::size_t i=0;i<designer_.theme().count;++i)
+            layers_->addItem(QString::number(i+1)+"  "+names[static_cast<unsigned>(designer_.theme().layers[i].kind)]);
+        selected=std::clamp(selected,0,int(designer_.theme().count)-1);
+        layers_->setCurrentRow(selected);canvas_->selected=selected;
+        range_->setValue(int(designer_.theme().max_mph));inspect();
+        undo_->setEnabled(designer_.can_undo());redo_->setEnabled(designer_.can_redo());canvas_->update();
+    }
+    void finish(bool ok,int row){refresh(row);status_->setText(ok?"Design updated":"Edit rejected; previous design retained");}
+    void move(int delta){
+        const int from=layers_->currentRow(),to=from+delta;
+        const bool ok=from>=0&&to>=0&&designer_.reorder(std::size_t(from),std::size_t(to));
+        finish(ok,ok?to:from);
+    }
+    void inspect(){
+        const int i=layers_->currentRow();if(i<0||std::size_t(i)>=designer_.theme().count)return;
+        const auto& l=designer_.theme().layers[std::size_t(i)];
+        const int values[]={l.x,l.y,l.a,l.b,l.c,l.d};
+        const char* labels[]={"X","Y","Font size","B","C","D"};int used=3;
+        if(l.kind==LayerKind::rectangle||l.kind==LayerKind::bar){labels[2]="Width";labels[3]="Height";used=4;}
+        else if(l.kind==LayerKind::line){labels[2]="End X";labels[3]="End Y";labels[4]="Thickness";used=5;}
+        else if(l.kind==LayerKind::arc||l.kind==LayerKind::sweep||l.kind==LayerKind::needle){
+            labels[2]="Radius";labels[3]="Start angle";labels[4]="Sweep angle";labels[5]="Thickness";used=6;}
+        for(int j=0;j<6;++j){fields_[j]->setValue(values[j]);fields_[j]->setEnabled(j<used);field_labels_[j]->setText(labels[j]);}
+        text_->setText(QString::fromLatin1(l.text.data()));text_->setEnabled(l.kind==LayerKind::text);
+        color_->setText(QString("%1").arg(l.color,8,16,QChar('0')));
+    }
+    void apply_properties(){
+        const int i=layers_->currentRow();if(i<0)return;
+        Layer l=designer_.theme().layers[std::size_t(i)];
+        bool ok=false;const auto rgba=color_->text().toUInt(&ok,16);
+        if(!ok||color_->text().size()!=8){status_->setText("Use eight hexadecimal RGBA digits");return;}
+        l.color=rgba;
+        int* fields[]={&l.x,&l.y,&l.a,&l.b,&l.c,&l.d};
+        for(int j=0;j<6;++j)*fields[j]=fields_[j]->value();
+        if(l.kind==LayerKind::text){
+            const auto str=text_->text().toLatin1();
+            if(QString::fromLatin1(str)!=text_->text()){status_->setText("Text must be printable ASCII");return;}
+            l.text.fill(0);std::copy_n(str.constData(),std::min<int>(15,str.size()),l.text.begin());
+        }
+        const bool changed=designer_.edit(std::size_t(i),l);
+        if(changed)finish(true,i);else status_->setText("Invalid properties; correct them and apply again");
+    }
+    void import_file(){
+        const auto path=QFileDialog::getOpenFileName(this,"Import speedometer",{},"Speedometer (*.speedo)");
+        if(path.isEmpty())return;
+        QFile file(path);
+        if(!file.open(QIODevice::ReadOnly)){status_->setText("Cannot open theme");return;}
+        const auto bytes=file.read(8193);
+        if(file.error()!=QFileDevice::NoError||bytes.size()>8192||!file.atEnd()){status_->setText("Unreadable or oversized theme");return;}
+        finish(designer_.import_text(std::string_view(bytes.constData(),std::size_t(bytes.size()))),0);
+    }
+    void export_file(){
+        auto path=QFileDialog::getSaveFileName(this,"Export speedometer",{},"Speedometer (*.speedo)");
+        if(path.isEmpty())return;
+        if(!path.endsWith(".speedo",Qt::CaseInsensitive))path+=".speedo";
+        const auto bytes=designer_.export_text();
+        QSaveFile file(path);file.setDirectWriteFallback(false);
+        if(bytes.empty()||!file.open(QIODevice::WriteOnly)||
+            file.write(bytes.data(),qint64(bytes.size()))!=qint64(bytes.size())||!file.commit()){
+            status_->setText("Export failed");return;
+        }
+        status_->setText("Theme exported");
+    }
+    Designer designer_;Canvas* canvas_;
+    QListWidget* layers_{};QComboBox* kinds_{};QPushButton *undo_{},*redo_{};
+    QSpinBox* fields_[6]{};QLabel* field_labels_[6]{};QSpinBox* range_{};
+    QLineEdit *text_{},*color_{};QLabel* status_{};
+};
+}
+int main(int argc,char** argv){
+    QApplication app(argc,argv);
+    Window window;
+    window.show();
+    if(app.arguments().contains("--smoke-test")){
+        app.processEvents();
+        QPixmap preview(window.size());window.render(&preview);
+        return preview.isNull()?1:0;
+    }
+    return app.exec();
+}
