@@ -6,7 +6,7 @@
 namespace lards_speedo {
 // Host adapter translates focused, documented key events into these actions.
 // No OS polling, input hooks, rendering, or disk I/O in this model.
-enum class ControlKey { f1_down, f1_up, f2, up, down, left, right, enter, escape, focus_lost };
+enum class ControlKey { f4_down, f4_up, f11, up, down, left, right, enter, escape, focus_lost };
 struct ControlResult { bool save=false; bool changed=false; };
 struct ThemeChoice {
     std::string label;
@@ -21,13 +21,13 @@ public:
     const std::vector<ThemeChoice>& choices() const noexcept{return choices_;}
 
     // Single control-thread ownership. Refresh the catalog before an opening
-    // F2 event, and persist on a returned save request, outside the render path.
+    // F11 event, and persist on a returned save request, outside the render path.
     ControlResult handle(ControlKey key,Preferences& p,Bridge& bridge,const ThemeCatalog& catalog){
         if(key==ControlKey::focus_lost){
             open_=false;return stop_moving();
         }
-        if(key==ControlKey::f1_up)return stop_moving();
-        if(key==ControlKey::f2){
+        if(key==ControlKey::f4_up)return stop_moving();
+        if(key==ControlKey::f11){
             auto result=stop_moving();
             if(open_)open_=false;
             else open_selector(p,catalog);
@@ -48,7 +48,7 @@ public:
             }
             return {};
         }
-        if(key==ControlKey::f1_down){moving_=true;return {};}
+        if(key==ControlKey::f4_down){moving_=true;return {};}
         if(!moving_||!valid_preferences(p))return {};
         const auto x=p.x_percent,y=p.y_percent;
         switch(key){
