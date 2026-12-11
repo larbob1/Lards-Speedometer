@@ -3,6 +3,7 @@
 Create and edit custom speedometers without launching GTA VI. The designer is optional and is not needed to use the mod.
 
 ## Features
+- Start with any of the four editable built-in templates.
 - Drag and edit layers, colors, sizes and gauge ranges.
 - Add text, speed readings, needles, arcs, lines and bars.
 - Live preview with simulated speed and MPH/km/h.
@@ -21,11 +22,11 @@ cmake --build build --config Release --target speedo_designer
 Open the resulting `speedo_designer` application in the build folder (or its Release subfolder).
 
 ## Create or import
-1. Start with a new design or click Import to open a `.speedo` file.
+1. Click New, choose a template and click Use template, or click Import to open a `.speedo` file.
 2. Edit layers and preview your design.
 3. Click Export to save a `.speedo` file.
 4. Copy it to the mod's `themes` folder and select it with F11.
 
 [Back to the mod](../README.md) · [Theme format](../docs/custom-themes.md)
 
-Linux startup tested. New Linux packaging and Windows deployment tests pending CI; no stable designer release yet.
+Linux startup and packaging tested; Windows deployment and new templates await CI. The editable Vice Neon template uses a continuous bar instead of segmented lights. No stable designer release yet.
