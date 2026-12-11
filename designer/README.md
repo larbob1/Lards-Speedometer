@@ -24,7 +24,7 @@ Open the resulting `speedo_designer` application in the build folder (or its Rel
 ## Create or import
 1. Click New, choose a template and click Use template, or click Import to open a `.speedo` file.
 2. Edit layers and preview your design.
-3. Click Export to save a `.speedo` file.
+3. Click Export to save a `.speedo` file (for example, `My-Speedometer.speedo`). Use letters, numbers, hyphens or underscores in its name.
 4. Copy it to the mod's `themes` folder and select it with F11.
 
 [Back to the mod](../README.md) · [Theme format](../docs/custom-themes.md)
