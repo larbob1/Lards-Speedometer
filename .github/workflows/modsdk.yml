@@ -1,0 +1,46 @@
+name: Experimental ModSDK build
+on:
+  workflow_dispatch:
+  push:
+    branches: [Dev]
+    paths:
+      - 'src/modsdk_entry.cpp'
+      - 'include/lards_speedo/**'
+      - 'mod.toml'
+      - 'CMakeLists.txt'
+      - '.github/workflows/modsdk.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned SDK archive
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'modsdk-sdk.zip'
+          $url = 'https://git.gtahub.st/jack/mod-sdk/releases/download/v1.6.0-beta.1/modsdk-1.6.0-sdk.zip'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actual = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          if ($actual -ne '092d563f89aca1d01b6f97cc59331467a46e577962ac125edb9b5777c2748d4a') {
+            throw 'SDK checksum mismatch'
+          }
+          $sdk = Join-Path $env:RUNNER_TEMP 'modsdk-sdk'
+          Expand-Archive -Path $archive -DestinationPath $sdk
+          $package = Get-ChildItem -Path $sdk -Recurse -File | Where-Object { $_.Name -ieq 'modsdkConfig.cmake' -or $_.Name -ieq 'modsdk-config.cmake' } | Select-Object -First 1
+          if (!$package) { throw 'SDK CMake package not found' }
+          "SPEEDO_SDK_CMAKE_DIR=$($package.DirectoryName)" >> $env:GITHUB_ENV
+      - name: Configure DLL only
+        shell: pwsh
+        run: cmake -S . -B build -A x64 -DSPEEDO_BUILD_MOD=ON -DSPEEDO_BUILD_DESIGNER=OFF -DBUILD_TESTING=OFF "-Dmodsdk_DIR=$env:SPEEDO_SDK_CMAKE_DIR"
+      - name: Build DLL
+        run: cmake --build build --config Release --target lards_speedo
+      - name: Check experimental output
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem build -Recurse -File -Filter LardsSpeedo.dll | Select-Object -First 1
+          if (!$dll) { throw 'Expected DLL not produced' }
+          Write-Host "Built $($dll.FullName)"
+          Get-FileHash -Algorithm SHA256 $dll.FullName
