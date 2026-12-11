@@ -30,7 +30,7 @@ int main(){
     check(mailbox.try_read(snapshot)&&!snapshot.selector_open,"initial hidden");
     Recorder closed;closed.width=1920;closed.height=1080;render_selector(snapshot,1920,1080,closed);
     check(closed.rects==0&&closed.texts==0,"closed has no draw calls");
-    event(ControlKey::f2);
+    event(ControlKey::f11);
     for(int i=0;i<14;++i)event(ControlKey::down);
     check(c.highlighted()==16,"last choice selected");
     mailbox.publish(make_ui_snapshot(c,p));
@@ -42,7 +42,7 @@ int main(){
     Recorder tiny;tiny.width=100;tiny.height=80;render_selector(snapshot,tiny.width,tiny.height,tiny);
     check(tiny.geometry_ok&&tiny.texts==10,"small viewport fits");
     Recorder invalid;render_selector(snapshot,0,1080,invalid);check(invalid.texts==0,"invalid viewport ignored");
-    event(ControlKey::escape);event(ControlKey::f1_down);event(ControlKey::left);
+    event(ControlKey::escape);event(ControlKey::f4_down);event(ControlKey::left);
     mailbox.publish(make_ui_snapshot(c,p));
     check(mailbox.try_read(snapshot)&&!snapshot.selector_open&&snapshot.x_percent==94,"movement snapshot updated");
     check(snapshot.viewport(1920,1080).x==viewport_for(p,1920,1080).x,"position applied");
