@@ -2,6 +2,23 @@
 
 This is an unreleased development build, not a compatibility promise. The first successful compilation was run 48841487822 at dfa17daf65afae12a50ec849841f5dda056ce7c4. The SDK archive is checksum-pinned. The binary was compiled for Windows x64 using ModSDK 1.6.0-beta.1; the same Windows DLL is the candidate for Proton. No Qt, designer, ModLard or game files are bundled.
 
+## Verified experimental test candidate
+
+Build commit `c726e0b95bb517d09c2c17fbfd35f815c49aab70`, [CI run 48848228457](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48848228457), passed compilation, x64 PE validation, entry-point inspection and extracted ZIP allowlist/checksum verification.
+
+- [Mod ZIP artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48848228457/artifacts/16556268486)
+- [Binary audit artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48848228457/artifacts/16556443222)
+- Inner mod ZIP SHA-256: `0c840639ce3b1c3d4759216ec991058faf82012866c7dad458cc6e7b2a72122f`
+- DLL SHA-256: `5907ab8eb9fef84c4384413f3680753157e6100a663705b02a820955b36af2b7`
+- Direct PE dependencies: `imgui.dll` (host-provided, exact compatibility required) and `KERNEL32.dll`. No Qt or ModLard DLL imports.
+- Exports: `modsdk_mod_api` and `modsdk_mod_load`. No hot-unload support.
+
+GitHub may wrap the inner ZIP in an outer artifact archive; the ZIP checksum above applies to the inner ZIP. Artifacts are retained for 14 days. No actual host loading or game validation is implied. The public SDK lifecycle and overlay documentation could not be retrieved during the final audit; host compatibility, cleanup of partially registered callbacks and input-capture behavior remain verification gates.
+
+## Handoff order
+
+Start with compatibility identification and a read-only review of host logs and documented requirements. If any build, ABI or activation requirement is unknown or mismatched, stop before loading the mod. After compatibility is established, validate the existing checklist in order: basic display, input recovery, custom selection and persistence, then performance. Record the exact tested artifact and results. Do not promote main or publish a stable release until the acceptance gates are satisfied.
+
 ## Before a live test
 - Confirm the host's documented mod directory, API version, game build and manifest activation procedure. The current candidate admits game build 1794606036 and larp/darner host identifiers only. Do not bypass this gate to force an incompatible build.
 - Confirm permission to run the mod offline in story mode, and use an isolated mod installation; no original game files or saves may be modified.
