@@ -59,5 +59,13 @@ int main(){
     if(events!=std::vector<ControlKey>{ControlKey::f4})return 20;
     events.clear();next.drain([&](ControlKey k){events.push_back(k);});
     if(events!=std::vector<ControlKey>{ControlKey::f11})return 21;
+    InputQueue recovery;
+    recovery.push(ControlKey::focus_lost);
+    if(!recovery.recovering())return 22;
+    bool rejected=false;
+    recovery.drain([&](ControlKey k){
+        rejected=k==ControlKey::focus_lost&&recovery.recovering()&&!recovery.push(ControlKey::f4);
+    });
+    if(!rejected||recovery.recovering()||!recovery.push(ControlKey::f4))return 23;
     return 0;
 }
