@@ -37,6 +37,14 @@ int main(){
     check(mailbox.try_read(snapshot)&&snapshot.selector_open&&snapshot.count==8&&snapshot.total==17&&snapshot.first==9,"bounded visible slice");
     check(snapshot.rows[7].highlighted&&std::string_view(snapshot.rows[7].label.data())==long_name,"full filename retained");
     check(!mailbox.try_read(snapshot),"unchanged snapshot not copied");
+    check(mailbox.read_current(snapshot)&&snapshot.selector_open&&snapshot.rows[7].highlighted,
+        "unchanged snapshot remains current");
+    mailbox.publish(UiSnapshot{});
+    check(mailbox.read_current(snapshot)&&!snapshot.selector_open&&!snapshot.moving,
+        "current reader receives closed UI after recovery");
+    mailbox.publish(make_ui_snapshot(c,p));
+    check(mailbox.read_current(snapshot)&&snapshot.selector_open,
+        "current reader receives next publication");
     Recorder r;r.width=1920;r.height=1080;render_selector(snapshot,r.width,r.height,r);
     check(r.rects==2&&r.texts==10&&r.highlights==1&&r.geometry_ok&&r.full_name,"bounded renderer and full name");
     Recorder tiny;tiny.width=100;tiny.height=80;render_selector(snapshot,tiny.width,tiny.height,tiny);
