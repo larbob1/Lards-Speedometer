@@ -1,0 +1,79 @@
+#pragma once
+#include "selector_overlay.hpp"
+
+namespace lards_speedo {
+struct StartupResult {
+    ConfigResult config;
+    CatalogStatus catalog;
+    SelectionResult selection;
+};
+struct KeyResult {
+    bool changed=false;
+    bool save_attempted=false;
+    bool saved=false;
+    std::optional<CatalogStatus> refresh;
+};
+struct RuntimeFrame {
+    const Layout& layout;
+    Viewport viewport;
+    const UiSnapshot& ui;
+};
+// Owns the existing runtime components, without Qt or any host-specific API.
+// Initialize once before registering callbacks. Stop/drain all callbacks
+// before destruction. Key and save operations share one control thread;
+// tick has one script-thread producer; frame has one rendering consumer.
+class Runtime {
+public:
+    explicit Runtime(std::filesystem::path root):root_(std::move(root)){}
+    StartupResult initialize(){
+        const auto config=load_runtime_preferences(root_,preferences_);
+        const auto catalog=catalog_.refresh(root_/"themes");
+        const auto selection=restore_selection(bridge_,preferences_,catalog_);
+        mailbox_.publish(make_ui_snapshot(controls_,preferences_));
+        return {config,catalog,selection};
+    }
+    KeyResult key(ControlKey key){
+        KeyResult result;
+        const bool was_open=controls_.selector_open();
+        const auto old_highlight=controls_.highlighted();
+        if(key==ControlKey::f2&&!was_open)
+            result.refresh=catalog_.refresh(root_/"themes");
+        const auto action=controls_.handle(key,preferences_,bridge_,catalog_);
+        result.changed=action.changed||was_open!=controls_.selector_open()||
+            old_highlight!=controls_.highlighted();
+        if(result.changed)
+            mailbox_.publish(make_ui_snapshot(controls_,preferences_));
+        // During a drag, persist only at release/focus loss, not every arrow.
+        if(action.save){
+            pending_save_=true;
+            result.save_attempted=true;
+            result.saved=flush();
+        }
+        return result;
+    }
+    // Retry a failed explicit save from the control thread, including at
+    // orderly shutdown, after a focus_lost event finishes position editing.
+    bool flush(){
+        if(!pending_save_)return true;
+        if(!save_runtime_preferences(root_,preferences_))return false;
+        pending_save_=false;return true;
+    }
+    template<class Read>
+    void tick(Bridge::Time now,Read&& read){
+        bridge_.tick(now,std::forward<Read>(read));
+    }
+    RuntimeFrame frame(Bridge::Time now,float width,float height){
+        mailbox_.try_read(render_ui_);
+        return {bridge_.frame(now),render_ui_.viewport(width,height),render_ui_};
+    }
+private:
+    std::filesystem::path root_;
+    Preferences preferences_{};
+    ThemeCatalog catalog_;
+    Controls controls_;
+    Bridge bridge_;
+    UiMailbox mailbox_;
+    UiSnapshot render_ui_{};
+    bool pending_save_=false;
+};
+} // namespace lards_speedo
