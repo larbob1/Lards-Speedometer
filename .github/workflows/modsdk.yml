@@ -5,6 +5,7 @@ on:
     branches: [Dev]
     paths:
       - 'src/modsdk_entry.cpp'
+      - 'tests/modsdk_adapter_tests.cpp'
       - 'include/lards_speedo/**'
       - 'mod.toml'
       - 'config/speedo.conf.example'
@@ -36,11 +37,23 @@ jobs:
           $package = Get-ChildItem -Path $sdk -Recurse -File | Where-Object { $_.Name -ieq 'modsdkConfig.cmake' -or $_.Name -ieq 'modsdk-config.cmake' } | Select-Object -First 1
           if (!$package) { throw 'SDK CMake package not found' }
           "SPEEDO_SDK_CMAKE_DIR=$($package.DirectoryName)" >> $env:GITHUB_ENV
+          $header = Get-ChildItem $sdk -Recurse -File -Filter 'modsdk.h' | Where-Object { $_.Directory.Name -eq 'modsdk' } | Select-Object -First 1
+          if (!$header) { throw 'SDK ABI header missing' }
+          "SPEEDO_SDK_INCLUDE_DIR=$($header.Directory.Parent.FullName)" >> $env:GITHUB_ENV
+          Write-Host 'Pinned SDK header SHA256:'
+          Get-FileHash $header.FullName -Algorithm SHA256
       - name: Configure DLL only
         shell: pwsh
-        run: cmake -S . -B build -A x64 -DSPEEDO_BUILD_MOD=ON -DSPEEDO_BUILD_DESIGNER=OFF -DBUILD_TESTING=OFF "-Dmodsdk_DIR=$env:SPEEDO_SDK_CMAKE_DIR"
+        run: cmake -S . -B build -A x64 -DSPEEDO_BUILD_MOD=ON -DSPEEDO_BUILD_DESIGNER=OFF -DBUILD_TESTING=OFF "-Dmodsdk_DIR=$env:SPEEDO_SDK_CMAKE_DIR" "-DSPEEDO_MODSDK_INCLUDE_DIR=$env:SPEEDO_SDK_INCLUDE_DIR"
       - name: Build DLL
         run: cmake --build build --config Release --target lards_speedo
+      - name: Run pinned SDK synthetic adapter tests
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --target speedo_modsdk_adapter_tests
+          if ($LASTEXITCODE -ne 0) { throw 'SDK adapter test compilation failed' }
+          & ./build/Release/speedo_modsdk_adapter_tests.exe
+          if ($LASTEXITCODE -ne 0) { throw "SDK adapter test failed: $LASTEXITCODE" }
       - name: Check experimental output
         shell: pwsh
         run: |
