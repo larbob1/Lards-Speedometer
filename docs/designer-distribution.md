@@ -11,7 +11,17 @@ Before distributing any bundled Qt binaries:
 - Check the Visual C++ runtime separately; prefer the official redistributable rather than bundling unreviewed binaries.
 - Confirm isolated startup and package contents on the final archive. No stable release until the outstanding checks pass.
 
+## Evidence and reduced-runtime review
+
+Run 48854129677 passed Windows/Linux archive extraction and integrity checks. Its Windows audit inventoried 20 staged files: the application, Qt Core/Gui/Widgets/Network/Svg libraries, platform and optional plugins, and additional graphics runtime binaries. The inventory is metadata only:
+https://github.com/larbob1/Lards-Speedometer-/actions/runs/48854129677/artifacts/16560136294
+
+Run 48854573777 tests a six-file candidate: our executable, Qt6Core.dll, Qt6Gui.dll, Qt6Widgets.dll, platforms/qwindows.dll, and platforms/qoffscreen.dll. The offscreen plugin is for testing. No runtime DLLs are uploaded. Native/offscreen startup results remain pending at this review. Passing a startup test alone is not evidence of every interactive editor operation or of redistribution compliance.
+
+For a bundled candidate, use the exact Qt 6.8.3 source and component metadata corresponding to the installed binaries. The online Qt 6.8 documentation currently describes a later patch release and is not an exact 6.8.3 dependency manifest. Qt's SPDX SBOM documentation is a useful starting point, but the actual distributed files and their license texts must be reconciled. Include required notices, matching corresponding source availability and instructions for library replacement. Review any non-Qt files separately. Keep the self-contained bundle unpublished until this is done.
+
 References:
+- https://doc.qt.io/qt-6.8/licenses-used-in-qt.html
 - https://www.qt.io/development/open-source-lgpl-obligations
 - https://doc.qt.io/qt-6.8/licensing.html
 - https://doc.qt.io/qt-6.8/windows-deployment.html
