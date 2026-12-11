@@ -1,5 +1,6 @@
 #include "lards_speedo/input_queue.hpp"
 #include <iostream>
+#include <thread>
 using namespace lards_speedo;
 int main(){
     InputQueue q;
@@ -24,5 +25,39 @@ int main(){
     drain();if(events!=std::vector<ControlKey>{ControlKey::focus_lost})return 13;
     events.clear();q.push(ControlKey::f4);
     drain();if(events!=std::vector<ControlKey>{ControlKey::f4})return 14;
+    // Events from two callbacks may race. Either the full accepted batch is
+    // delivered or contention is explicitly reported as a reset.
+    for(int trial=0;trial<100;++trial){
+        InputQueue concurrent;
+        std::atomic<bool> go{false};
+        std::atomic<unsigned> accepted{0},refused{0};
+        auto producer=[&](ControlKey key){
+            while(!go.load(std::memory_order_acquire))std::this_thread::yield();
+            for(int i=0;i<16;++i){
+                if(concurrent.push(key))++accepted;else ++refused;
+            }
+        };
+        std::thread a(producer,ControlKey::up),b(producer,ControlKey::down);
+        go.store(true,std::memory_order_release);a.join();b.join();
+        events.clear();
+        concurrent.drain([&](ControlKey k){events.push_back(k);});
+        if(accepted+refused!=32)return 15;
+        if(refused){
+            if(events!=std::vector<ControlKey>{ControlKey::focus_lost})return 16;
+        }else if(events.size()!=32||
+            std::count(events.begin(),events.end(),ControlKey::up)!=16||
+            std::count(events.begin(),events.end(),ControlKey::down)!=16)return 17;
+        if(concurrent.reset_pending()||!concurrent.push(ControlKey::f4))return 18;
+        events.clear();concurrent.drain([&](ControlKey k){events.push_back(k);});
+        if(events!=std::vector<ControlKey>{ControlKey::f4})return 19;
+    }
+    // Reentrant push from a handler must not deadlock or change this batch.
+    InputQueue next;
+    next.push(ControlKey::f4);
+    events.clear();
+    next.drain([&](ControlKey k){events.push_back(k);next.push(ControlKey::f11);});
+    if(events!=std::vector<ControlKey>{ControlKey::f4})return 20;
+    events.clear();next.drain([&](ControlKey k){events.push_back(k);});
+    if(events!=std::vector<ControlKey>{ControlKey::f11})return 21;
     return 0;
 }
