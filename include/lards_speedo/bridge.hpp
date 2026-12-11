@@ -24,6 +24,19 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         settings_ = settings;
     }
+    // Parsing/validation belongs to a control thread, never the render callback.
+    bool set_custom_theme(const CustomTheme& theme) {
+        if (!valid_custom_theme(theme)) return false;
+        std::lock_guard<std::mutex> lock(mutex_);
+        custom_ = theme;
+        custom_dirty_ = true;
+        return true;
+    }
+    void clear_custom_theme() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        custom_.reset();
+        custom_dirty_ = true;
+    }
     // Only the render thread uses the returned reference, until its next frame.
     const Layout& frame(Time now) {
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
@@ -32,6 +45,13 @@ public:
         const auto time = time_;
         const auto settings = settings_;
         const bool published = published_;
+        // Copy the bounded design only when its selection changes.
+        const bool changed = custom_dirty_;
+        if (changed) {
+            if (custom_) session_.set_custom_theme(*custom_);
+            else session_.clear_custom_theme();
+            custom_dirty_ = false;
+        }
         lock.unlock();
         if (published) session_.accept(sample,time);
         else session_.invalidate();
@@ -45,6 +65,8 @@ private:
     Time time_{};
     bool published_ = false;
     Settings settings_{};
+    std::optional<CustomTheme> custom_;
+    bool custom_dirty_ = false;
     Session session_{};
     const Layout empty_{};
 };
