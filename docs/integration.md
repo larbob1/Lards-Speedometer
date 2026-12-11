@@ -1,0 +1,16 @@
+# Integration plan
+
+The core and draw-command layout are independent of the host. No live adapter is enabled yet.
+
+## Candidate interfaces (research, not a compatibility guarantee)
+- jack/mod-sdk: https://git.gtahub.st/jack/mod-sdk/wiki — documents script-thread ticks and an existing overlay for Darner/LarpCity. Prefer documented host callbacks over a custom graphics hook.
+- VISE: https://letilav0.github.io/VISE/ — documents a versioned native SDK. Check exact game and host build before choosing a backend. The adapter may require a newer language standard than the C++17 core.
+
+## Adapter acceptance criteria
+- Identify exact game/host versions and license terms; do not assume native signatures from prior GTA versions.
+- Query current player vehicle and speed magnitude using documented read-only calls on the appropriate thread. No gameplay writes, custom executable patches, save access, network or input interception. Offline only.
+- Hide on invalid or stale telemetry, on foot, or unsupported host; fail closed. No guessing offsets.
+- Sample around 20 Hz using a monotonic clock and render via an existing supported overlay; do not create a new swap chain unless separately evaluated.
+- Layout coordinates use a 200 x 120 logical canvas. Text x/y are center anchors; rectangles use top-left and width/height; lines use endpoints; arcs use center, radius and start/end degrees in screen coordinates. RGBA is packed high byte red, low byte alpha.
+- Keep allocation, logging and resource creation off the steady-state render path. Rebuild layout only when display data changes.
+- Run controlled baseline/overlay-on comparisons on the same scene, with frame generation state held constant. Report median FPS, frame-time percentiles and uncertainty. Target <1% FPS reduction and <0.2 ms render overhead; neither is verified yet.
