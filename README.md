@@ -10,6 +10,11 @@ A free, MIT-licensed, display-only GTA VI speedometer mod targeting Windows and 
 - Read-only telemetry through a verified compatible interface. No gameplay, physics, save or original game file changes. Offline story mode only.
 - Target less than 1% FPS impact; benchmark before claiming success. Sample telemetry at 20 Hz initially, cache static graphics and avoid per-frame allocations where practical. No network requirement.
 
+## Controls (planned host integration)
+- Hold F1 and use arrow keys to move the speedometer; release F1 to save.
+- Press F2 for the theme list. Up/down highlights a theme; Enter confirms. F2/Escape closes. Custom entries display their exact filenames.
+- Units, scale and opacity remain in speedo.conf. No general settings menu or ModLard dependency.
+
 ## Development
 Feature scope is frozen. See [release scope and acceptance gates](docs/release-scope.md). Finish existing requirements before considering additions.
 
@@ -18,4 +23,4 @@ Feature scope is frozen. See [release scope and acceptance gates](docs/release-s
 First build an independent speed conversion and display model with synthetic tests. Select the game adapter only after verifying the supported modding interface. Test rendering and performance on Windows and Proton before release.
 
 ## Status
-Independent C++17 core, four layouts, telemetry session, render dispatcher, optional ImGui backend and preferences serialization are implemented. Live game integration, host-specific ImGui compilation, runtime theme selection UI and in-game performance measurements remain outstanding. Custom theme parsing, rendering, import/export, direct theme discovery, persistent selection and an optional experimental designer are implemented. The core and Linux designer smoke test passed CI at commit 70db9a1.
+Independent C++17 core, four layouts, telemetry session, render dispatcher, optional ImGui backend and preferences serialization are implemented. Live game integration, host-specific ImGui compilation, host keyboard and theme-list overlay wiring and in-game performance measurements remain outstanding. Custom theme parsing, rendering, import/export, direct theme discovery, persistent selection and an optional experimental designer are implemented. The core and Linux designer smoke test passed CI at commit 70db9a1.
