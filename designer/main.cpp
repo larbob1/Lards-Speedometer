@@ -145,7 +145,12 @@ public:
         auto* toolbar=new QHBoxLayout;root->addLayout(toolbar);
         auto* open=button("Import",toolbar);auto* save=button("Export",toolbar);
         undo_=button("Undo",toolbar);redo_=button("Redo",toolbar);
-        auto* reset=button("New",toolbar);toolbar->addStretch();
+        auto* reset=button("New",toolbar);
+        auto* presets=new QComboBox;
+        presets->addItems({"Digital Sport","Classic Analog","Minimal","Vice Neon"});
+        toolbar->addWidget(presets);
+        auto* use_preset=button("Use template",toolbar);
+        toolbar->addStretch();
         auto* body=new QHBoxLayout;root->addLayout(body,1);
         auto* left=new QVBoxLayout;body->addLayout(left,1);
         left->addWidget(new QLabel("Layers (back to front)"));
@@ -190,6 +195,11 @@ public:
             if(selected.isValid())color_->setText(QString("%1").arg(packed(selected),8,16,QChar('0')));});
         connect(apply,&QPushButton::clicked,this,[this]{apply_properties();});
         connect(set_range,&QPushButton::clicked,this,[this]{finish(designer_.set_range(unsigned(range_->value())),layers_->currentRow());});
+        connect(use_preset,&QPushButton::clicked,this,[this,presets]{
+            constexpr std::array<Theme,4> choices={Theme::digital_sport,Theme::classic_analog,Theme::minimal,Theme::vice_neon};
+            const auto i=presets->currentIndex();
+            if(i>=0&&std::size_t(i)<choices.size())finish(designer_.use_template(choices[std::size_t(i)]),0);
+        });
         connect(open,&QPushButton::clicked,this,[this]{import_file();});
         connect(save,&QPushButton::clicked,this,[this]{export_file();});
         canvas_->edit_done=[this](bool ok){finish(ok,layers_->currentRow());};
