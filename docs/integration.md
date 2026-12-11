@@ -53,3 +53,6 @@ Focus loss now uses an out-of-band reset flag in InputQueue: a full event ring c
 
 ## Synthetic core performance baseline (2026-12-11)
 Run 48847322743, commit 94007a5747958e39541147d12c985f467becd067, Ubuntu 24.04 / GCC 13.3 release build. Five trials of 200,000 synthetic frames per mode, median nanoseconds per frame: hidden 12.2; Minimal 38.6; Digital Sport 47.9; Classic Analog 117.2; Vice Neon 139.1; 32-layer custom 259.5. The sink counts/checksums drawing commands only. This excludes native queries, ImGui geometry/text work, GPU, disk I/O during explicit settings actions, real scheduling and frame-rate effects. No actual gameplay performance claim follows from these results.
+
+## Binary/package audit
+Run 48848228457 at c726e0b95bb517d09c2c17fbfd35f815c49aab70 passed x64 PE, export, dependency and extracted-archive checks. Direct imports are imgui.dll and KERNEL32.dll; exported names are modsdk_mod_api and modsdk_mod_load. The complete artifact identity and handoff are in experimental-validation.md. This audit does not demonstrate successful loading inside the target host. Public SDK documentation remained inaccessible in this audit; do not infer runtime compatibility from compilation alone.
