@@ -104,6 +104,36 @@ jobs:
             Get-Content $stdout -ErrorAction SilentlyContinue
             if ($process.ExitCode -ne 0) { throw "Staged $platform smoke test failed: $($process.ExitCode)" }
           }
+      - name: Verify minimal Windows runtime candidate (CI only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $full = Join-Path $env:RUNNER_TEMP 'speedo-designer-check'
+          $minimal = Join-Path $env:RUNNER_TEMP 'speedo-designer-minimal'
+          New-Item -ItemType Directory -Force "$minimal/platforms" | Out-Null
+          foreach ($name in @('speedo_designer.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Widgets.dll','platforms/qwindows.dll','platforms/qoffscreen.dll')) {
+            Copy-Item (Join-Path $full $name) (Join-Path $minimal $name) -ErrorAction Stop
+          }
+          $env:PATH = "$minimal;$env:SystemRoot/System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
+          Remove-Item Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
+          $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$minimal/platforms"
+          $env:QT_DEBUG_PLUGINS = '1'
+          foreach ($platform in @('offscreen','windows')) {
+            $env:QT_QPA_PLATFORM = $platform
+            $err = Join-Path $env:RUNNER_TEMP "speedo-minimal-$platform-stderr.txt"
+            $out = Join-Path $env:RUNNER_TEMP "speedo-minimal-$platform-stdout.txt"
+            $proc = Start-Process -FilePath "$minimal/speedo_designer.exe" -ArgumentList '--smoke-test' -WorkingDirectory $minimal -RedirectStandardError $err -RedirectStandardOutput $out -PassThru
+            if (!$proc.WaitForExit(30000)) {
+              $proc.Kill()
+              throw "Minimal $platform startup timed out"
+            }
+            $proc.Refresh()
+            Get-Content $err -ErrorAction SilentlyContinue
+            Get-Content $out -ErrorAction SilentlyContinue
+            if ($proc.ExitCode -ne 0) { throw "Minimal $platform startup failed: $($proc.ExitCode)" }
+          }
+          Write-Host 'Minimal Qt candidate passed both startup tests'
       - name: Inventory staged Windows dependencies (metadata only)
         shell: pwsh
         run: |
@@ -126,6 +156,19 @@ jobs:
           "Source: $env:GITHUB_SHA" | Set-Content audit/BUILD.txt
           "Qt kit: 6.8.3 MSVC 2022 x64; staged runtime is not distributed." | Add-Content audit/BUILD.txt
           Write-Host "Inventoried $($inventory.Count) staged files"
+          $minimal = Join-Path $env:RUNNER_TEMP 'speedo-designer-minimal'
+          $minimalFiles = @(Get-ChildItem $minimal -File -Recurse | Sort-Object FullName | ForEach-Object {
+            [pscustomobject]@{
+              path = [IO.Path]::GetRelativePath($minimal, $_.FullName).Replace('\','/')
+              bytes = $_.Length
+              sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              product = $_.VersionInfo.ProductName
+              version = $_.VersionInfo.FileVersion
+            }
+          })
+          if ($minimalFiles.Count -ne 6) { throw 'Unexpected minimal candidate contents' }
+          $minimalFiles | ConvertTo-Json -Depth 4 | Set-Content audit/minimal-runtime-inventory.json -Encoding utf8
+          Write-Host 'Minimal runtime inventory contains six files; test-only offscreen plugin included'
       - uses: actions/upload-artifact@v4
         with:
           name: LardsSpeedoDesigner-windows-runtime-inventory
