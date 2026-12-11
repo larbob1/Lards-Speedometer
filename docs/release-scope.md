@@ -9,10 +9,10 @@ Owner direction: do not add new features. Finish, test and release the existing 
 - No gameplay changes, original game file/save changes, network dependency or extra graphics hooks.
 
 ## Controls (owner-directed)
-- Hold F4 and use arrows to move the speedometer. Save position on release.
+- Press F4 to enter movement mode; use arrows to position the speedometer; press F4 again to save and exit. Opening F11 or losing focus also finishes an active move. Ignore repeated F4/F11 events.
 - Press F11 to open a simple list of four built-ins and discovered custom themes; show custom filenames exactly. Up/down highlights, Enter confirms, F11/Escape closes. Save selection on confirmation.
 - No general settings menu. Existing unit, size, opacity and enabled options remain configurable through speedo.conf. No new features.
-- Refresh the catalog before opening F11 on a control thread; render only a bounded visible portion of the list. Host-specific keyboard and overlay integration still needs verification. Avoid global input hooks and clear held state on focus loss.
+- Refresh the catalog before opening F11 on a control thread; render only a bounded visible portion of the list. Host-specific keyboard and overlay integration still needs verification. Avoid global input hooks and exit movement mode on focus loss.
 
 ## Optional designer (after playable mod)
 - Finish and verify the already planned graphical editor, drag, layers, color/geometry, preview, undo/redo, import/export, built-in templates and separate packaging.
