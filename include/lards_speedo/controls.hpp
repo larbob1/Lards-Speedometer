@@ -6,7 +6,8 @@
 namespace lards_speedo {
 // Host adapter translates focused, documented key events into these actions.
 // No OS polling, input hooks, rendering, or disk I/O in this model.
-enum class ControlKey { f4_down, f4_up, f11, up, down, left, right, enter, escape, focus_lost };
+// F4 and F11 are discrete presses, never key-repeat events.
+enum class ControlKey { f4, f11, up, down, left, right, enter, escape, focus_lost };
 struct ControlResult { bool save=false; bool changed=false; };
 struct ThemeChoice {
     std::string label;
@@ -26,7 +27,6 @@ public:
         if(key==ControlKey::focus_lost){
             open_=false;return stop_moving();
         }
-        if(key==ControlKey::f4_up)return stop_moving();
         if(key==ControlKey::f11){
             auto result=stop_moving();
             if(open_)open_=false;
@@ -48,7 +48,10 @@ public:
             }
             return {};
         }
-        if(key==ControlKey::f4_down){moving_=true;return {};}
+        if(key==ControlKey::f4){
+            if(moving_)return stop_moving();
+            moving_=true;return {false,true};
+        }
         if(!moving_||!valid_preferences(p))return {};
         const auto x=p.x_percent,y=p.y_percent;
         switch(key){
@@ -64,7 +67,7 @@ public:
     }
 private:
     ControlResult stop_moving() noexcept {
-        const bool save=moved_;moving_=false;moved_=false;return {save,false};
+        const bool save=moved_, changed=moving_;moving_=false;moved_=false;return {save,changed};
     }
     void open_selector(const Preferences& p,const ThemeCatalog& catalog){
         choices_.clear();
