@@ -4,12 +4,12 @@ This is an unreleased development build, not a compatibility promise. The first 
 
 ## Verified experimental test candidate
 
-The latest verified candidate at the time of this document update is build commit `b1f48c9e70d75939ca22e0dfa71c9c831f70afb1`, [CI run 48853004501](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48853004501). It passed exact-header SDK adapter tests (including host/build rejection), x64 compilation, PE inspection and extracted ZIP verification. Core Windows/Linux and Linux designer tests passed at run 48853004376.
+The latest verified candidate at the time of this document update is build commit `c104a9653ca1f06513c84e3f2aa534e64faeaad8`, [CI run 48855900136](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900136). It passed exact-header SDK adapter tests, x64 compilation, PE inspection and extracted ZIP verification. Core Windows/Linux and Linux designer tests passed at run 48855900099. The input queue uses monotonic reset acknowledgments; modal recovery requires a current closed UI snapshot. These are synthetic test and compilation results, not real host validation.
 
-- [Mod ZIP artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48853004501/artifacts/16559202465)
-- [Binary audit artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48853004501/artifacts/16558028155)
-- Inner mod ZIP SHA-256: `de3e448e438cac16e2dc95338bcdfc165536bd8efe8594a4f6008349d96accbb`
-- DLL SHA-256: `8c7fc11890c984ea2aa77cd6977588bc8ef69ed1c87ab0e3372330338647b66a`
+- [Mod ZIP artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900136/artifacts/16561565217)
+- [Binary audit artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900136/artifacts/16560605995)
+- Inner mod ZIP SHA-256: `f4dea9029f6a599dd8b9a8d19ac16f554cbab5d13e1c592cb13c402808fd3266`
+- DLL SHA-256: `9acae35e4559ab316b04796eb6f6a2f951be35d98642b4d3891f389589df8513`
 - Pinned SDK header SHA-256: `ca73f33404e291937c2efbfc2f6052233e23d9492ddad10d034846262bd47688`
 
 **Package identity:** This guide is also copied into later builds as EXPERIMENTAL.md. The reference hashes above describe only the named historical candidate, not every subsequent package. For the downloaded package itself, use its BUILD.txt and SHA256SUMS.txt and the matching CI run. GitHub may wrap the inner ZIP in an outer archive. Artifacts expire after 14 days.
