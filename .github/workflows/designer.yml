@@ -1,0 +1,83 @@
+name: Designer checks and packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [Dev]
+    paths:
+      - 'designer/**'
+      - 'include/lards_speedo/**'
+      - 'tests/designer_tests.cpp'
+      - 'CMakeLists.txt'
+      - 'LICENSE'
+      - '.github/workflows/designer.yml'
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt development tools
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev
+      - name: Configure standalone designer
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF
+      - name: Build designer and editor tests
+        run: cmake --build build --parallel 2 --target speedo_designer speedo_designer_tests
+      - name: Run editor and GUI tests
+        run: ctest --test-dir build --output-on-failure -R '^speedo_designer_(tests|smoke)$'
+      - name: Package Linux application
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/LardsSpeedoDesigner
+          install -m 755 build/speedo_designer dist/LardsSpeedoDesigner/
+          cp LICENSE designer/README.md dist/LardsSpeedoDesigner/
+          printf 'Source: %s\n' "$GITHUB_SHA" > dist/LardsSpeedoDesigner/BUILD.txt
+          printf 'Linux x86_64; built on Ubuntu 24.04; requires system Qt 6 Widgets and compatible glibc.\n' >> dist/LardsSpeedoDesigner/BUILD.txt
+          ldd dist/LardsSpeedoDesigner/speedo_designer | tee dist/LardsSpeedoDesigner/DEPENDENCIES.txt
+          if grep -q 'not found' dist/LardsSpeedoDesigner/DEPENDENCIES.txt; then exit 1; fi
+          (cd dist/LardsSpeedoDesigner && sha256sum speedo_designer README.md LICENSE BUILD.txt DEPENDENCIES.txt > SHA256SUMS.txt)
+          QT_QPA_PLATFORM=offscreen dist/LardsSpeedoDesigner/speedo_designer --smoke-test
+          tar -C dist -czf dist/LardsSpeedoDesigner-linux-x64.tar.gz LardsSpeedoDesigner
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LardsSpeedoDesigner-linux-x64
+          path: dist/LardsSpeedoDesigner-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: false
+      - name: Configure standalone designer
+        run: cmake -S . -B build -A x64 -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF
+      - name: Build designer and editor tests
+        run: cmake --build build --config Release --target speedo_designer speedo_designer_tests
+      - name: Test editor and GUI
+        run: ctest --test-dir build -C Release --output-on-failure -R '^speedo_designer_(tests|smoke)$'
+      - name: Check deployment locally in CI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'speedo-designer-check'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item build/Release/speedo_designer.exe $stage
+          & "$env:QT_ROOT_DIR/bin/windeployqt.exe" --release --no-translations --no-compiler-runtime "$stage/speedo_designer.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Qt deployment failed' }
+          if (!(Test-Path "$stage/platforms/qwindows.dll")) { throw 'Missing Windows platform plugin' }
+          if (!(Test-Path "$stage/Qt6Widgets.dll")) { throw 'Missing Qt Widgets DLL' }
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:QT_PLUGIN_PATH = "$stage"
+          $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$stage/platforms"
+          $process = Start-Process -FilePath "$stage/speedo_designer.exe" -ArgumentList '--smoke-test' -WorkingDirectory $stage -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw 'Staged GUI smoke test failed' }
+      # Do not redistribute the Qt runtime until its redistribution obligations
+      # have been reviewed. The staged Windows bundle is CI-only for now.
