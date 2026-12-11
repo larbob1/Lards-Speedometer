@@ -1,10 +1,10 @@
 # Custom speedometer design roadmap
 
-Status: format, validation, runtime layout activation, stream import/export and experimental designer implemented; runtime file discovery, selection UI, persistent selection and live game adapter pending.
+Status: format, validation, runtime discovery, selection, persistence, editable templates and experimental designer implemented. Game adapter compiled; gameplay and performance validation pending.
 
 ## User-facing goals
 - Retain four built-in presets and allow independent user-defined themes.
-- Installing, running and importing themes into the mod never requires the designer or Qt. The mod directly discovers and validates downloaded .speedo files; users select them in the mod's own settings. The designer is an optional creation/editing tool only.
+- Installing, running and importing themes into the mod never requires the designer or Qt. The mod directly discovers and validates downloaded .speedo files; users select them with F11. The designer is an optional creation/editing tool only.
 - Create a theme from scratch or duplicate a preset; edit layers, sizes, positions, colors, opacity, labels, gauge ranges, tick marks, needles, arcs, bars, and numeric speed/unit displays.
 - Allow optional local PNG artwork after a bounded, validated asset pipeline is implemented. No executable plugins, scripts, shaders, remote resources or game-memory access in themes.
 - Provide an offline visual editor with simulated speed, live preview, undo/redo, import/export and a reset-to-default action. Prefer a standalone editor so it adds no gameplay-time overhead.
@@ -25,4 +25,4 @@ Status: format, validation, runtime layout activation, stream import/export and 
 - Version 1 editor can export primitive-only themes; image support is a later optional extension.
 - Default to the Minimal built-in theme if no valid selection is available.
 
-The current preferences format only selects built-in themes. Custom theme identifiers and persistence must be designed and tested before release. The editor is not a requirement for the initial live telemetry proof of concept, but remains a planned feature for public release.
+The preferences format stores custom filenames. Use a stem of 1–64 ASCII letters, digits, underscores or hyphens and the lowercase .speedo suffix; Windows reserved names are rejected. The editor validates this rule before exporting. The designer is optional and separately packaged. The four editable templates use the existing format; Vice Neon uses a continuous bar rather than the built-in segmented lights.
