@@ -47,3 +47,6 @@ The experimental CI workflow fetches the publisher's v1.6.0-beta.1 SDK, checks S
 
 ## First successful build
 CI run 48841487822 built LardsSpeedo.dll at commit dfa17daf65afae12a50ec849841f5dda056ce7c4; DLL SHA-256 7930ce8820e5290227cd61dc4b53d5709dec85f1c7c354cdc2c0cee3871487d0. The original job retained only its log. The updated workflow stages only the mod DLL, manifest, example config and theme, license, build metadata and validation checklist, generates hashes and uploads a 14-day experimental CI artifact. Packaging verification is pending. See experimental-validation.md. No game deployment or stable release has occurred.
+
+## Input recovery hardening
+Focus loss now uses an out-of-band reset flag in InputQueue: a full event ring cannot prevent the reset, and stale queued navigation/toggles are discarded. Escape is an emergency exit from either modal state; leaving movement saves any changed position. The requested F4/F11 bindings remain unchanged. These defensive changes need new CI and host tests. The previous package at run 48842856095 is compiled and uploaded, but predates these fixes. The public SDK pages were not accessible during this review, so host-level capture semantics and partial registration/unload cleanup remain unverified.
