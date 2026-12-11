@@ -43,7 +43,7 @@ public:
             old_highlight!=controls_.highlighted();
         if(result.changed)
             mailbox_.publish(make_ui_snapshot(controls_,preferences_));
-        // During a drag, persist only at release/focus loss, not every arrow.
+        // Persist when movement mode ends, not on every arrow.
         if(action.save){
             pending_save_=true;
             result.save_attempted=true;
