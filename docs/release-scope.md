@@ -5,8 +5,14 @@ Owner direction: do not add new features. Finish, test and release the existing 
 ## Main mod (priority)
 - C++ core; four built-in speedometers; MPH/km/h; position, size, opacity; hide on foot or unavailable telemetry.
 - Custom data-only themes, direct discovery/import and selection, persisted settings and fallback. No designer or Qt dependency.
-- Complete the existing in-game settings menu, live read-only vehicle telemetry, host-owned overlay, DLL/manifest, Windows/Proton validation, performance measurement, installation and ModLard support.
+- Complete the minimal F1/F2 keyboard controls, live read-only vehicle telemetry, host-owned overlay, DLL/manifest, Windows/Proton validation, performance measurement and installation. ModLard integration is explicitly out of scope.
 - No gameplay changes, original game file/save changes, network dependency or extra graphics hooks.
+
+## Controls (owner-directed)
+- Hold F1 and use arrows to move the speedometer. Save position on release.
+- Press F2 to open a simple list of four built-ins and discovered custom themes; show custom filenames exactly. Up/down highlights, Enter confirms, F2/Escape closes. Save selection on confirmation.
+- No general settings menu. Existing unit, size, opacity and enabled options remain configurable through speedo.conf. No new features.
+- Refresh the catalog before opening F2 on a control thread; render only a bounded visible portion of the list. Host-specific keyboard and overlay integration still needs verification. Avoid global input hooks and clear held state on focus loss.
 
 ## Optional designer (after playable mod)
 - Finish and verify the already planned graphical editor, drag, layers, color/geometry, preview, undo/redo, import/export, built-in templates and separate packaging.
