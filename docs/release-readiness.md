@@ -30,6 +30,8 @@ The designer is not a runtime dependency. An executable-only Windows designer an
 
 ## Local handoff
 
+Use the [first local test report](local-test-report.md) for the exact candidate, checksums, preflight, functional checks and paired performance measurements.
+
 1. With the game closed, identify host version, API, game build and documented mod directory/activation procedure from existing logs and documentation. Read-only first. Do not modify original game files or saves. Do not collect credentials or unrelated personal information.
 2. Compare against the current manifest and runtime allowlist. LarpCity 1.3.1 alone is not proof of compatibility. If any requirement is unknown or does not match, report that and stop.
 3. Once compatibility is established, verify the exact downloaded package against the named CI artifact and its checksums. Keep the package disabled until ready for a controlled offline story-mode test.
