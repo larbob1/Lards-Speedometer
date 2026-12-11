@@ -10,10 +10,10 @@ Create and edit custom speedometers without launching GTA VI. The designer is op
 - Undo, redo, reset, import and export `.speedo` files.
 
 ## Install
-Download an experimental designer artifact from [GitHub Actions](https://github.com/larbob1/Lards-Speedometer-/actions) and extract it.
+Download an experimental designer artifact from [the verified Windows/Linux packaging run](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48847664951) and extract it. CI artifacts expire after 14 days; newer builds are listed in [GitHub Actions](https://github.com/larbob1/Lards-Speedometer-/actions).
 
 - Linux: install your distribution's Qt 6 Widgets runtime, then launch `speedo_designer` (built on Ubuntu 24.04 x86_64).
-- Windows: the executable-only package requires a separately installed Qt 6.8.3 MSVC 2022 x64 kit and compatible VC++ x64 runtime. From the Qt kit's command prompt, run `windeployqt --release --no-translations --no-compiler-runtime speedo_designer.exe` in the extracted folder, then launch the EXE. The package workflow is awaiting verification; no bundled Qt runtime is provided.
+- Windows: the executable-only package requires a separately installed Qt 6.8.3 MSVC 2022 x64 kit and compatible VC++ x64 runtime. From the Qt kit's command prompt, run `windeployqt --release --no-translations --no-compiler-runtime speedo_designer.exe` in the extracted folder, then launch the EXE. The executable-only package passed CI; no bundled Qt runtime is provided.
 
 To build from source, install Qt 6 Widgets, CMake 3.20+ and a C++ compiler, then run from the repository root:
 
