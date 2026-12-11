@@ -57,6 +57,14 @@ public:
         if(!lock.owns_lock()||!dirty_)return false;
         destination=snapshot_;dirty_=false;return true;
     }
+    // Unlike try_read(), true means the destination is current even when
+    // there was no new publication. False means the lock was unavailable.
+    bool read_current(UiSnapshot& destination){
+        std::unique_lock<std::mutex> lock(mutex_,std::try_to_lock);
+        if(!lock.owns_lock())return false;
+        if(dirty_){destination=snapshot_;dirty_=false;}
+        return true;
+    }
 private:
     std::mutex mutex_;
     UiSnapshot snapshot_{};
