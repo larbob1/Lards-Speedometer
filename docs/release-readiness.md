@@ -38,4 +38,40 @@ Use the [first local test report](local-test-report.md) for the exact candidate,
 4. Follow the acceptance sequence in experimental-validation.md. Stop at the first safety/stability failure. Keep game saves and original game data untouched.
 5. Return results per gate (pass/fail/not tested), exact artifact commit, host/API/build, OS/Proton/driver, symptoms and redacted relevant logs. Report performance separately.
 
-No new remote feature work is necessary without a concrete failing test or identified defect. Keep Dev experimental until the release gates for the intended supported platform are satisfied. Do not advertise untested platforms as supported.
+Remote work should address concrete failing tests and identified defects. Keep Dev experimental until the release gates for the intended supported platform are satisfied. Do not advertise untested platforms as supported.
+
+
+## 1.0 recovery baseline (2026-12-12)
+
+This supersedes the older general status above; older builds remain historical evidence only. Dev `5c828d621cc3254396e644e0cd6bd1ea1b871b22` and main `f617c7ee9d31252876869df4d25802d22450964d` diverged (209 Dev-only commits, 12 main-only). Preserve public assets and both histories at promotion. No open issues or PRs at inspection. The only published release is v0.1.0-experimental.1 with LardsSpeedo-beta.zip and SHA256SUMS.txt; its legacy MIT rights remain intact.
+
+- [Core Windows/Linux and Linux designer checks](https://github.com/larbob1/Lards-Speedometer/actions/runs/48945069530), [browser port and interaction checks](https://github.com/larbob1/Lards-Speedometer/actions/runs/48945069515), and [Qt source provenance](https://github.com/larbob1/Lards-Speedometer/actions/runs/48945069533) passed at the inspected Dev head.
+- [Desktop Windows/Linux checks](https://github.com/larbob1/Lards-Speedometer/actions/runs/48944740394) passed on the preceding commit.
+- [Source rebuild](https://github.com/larbob1/Lards-Speedometer/actions/runs/48945069560) built and installed Qt Base but failed configuring Qt SVG because raw -D arguments lacked the configure separator. The upstream Qt 6.12.1 parser explicitly forwards arguments after -- to CMake. Fix `364966e946ab47958989d44604e56c351ab1d97a`; [rebuild rerun](https://github.com/larbob1/Lards-Speedometer/actions/runs/49013084375) in progress at inspection. No source-built browser acceptance yet.
+- Mod loader source had silent rejection paths for supported ABI tables. Diagnostic change `092b9a4326110bee5e104ea926ce65f2d9b803e6` distinguishes missing callbacks, incompatible host/build, missing mod directory, duplicate state, invalid selection, each registration stage and overlay/initialization exceptions. No allowlist changes; do not infer the reported gameplay regression's root cause from this change. [SDK CI](https://github.com/larbob1/Lards-Speedometer/actions/runs/49013133387) and [core CI](https://github.com/larbob1/Lards-Speedometer/actions/runs/49013133375) in progress at inspection. ABI mismatch may still be silent because calling an incompatible logger would be unsafe.
+- Main's deployment workflow requires the old workflow name Web designer checks; Dev uses Web designer port checks. Dev currently uploads review evidence only, not speedo-web-designer-site. Resolve the mismatch on the eventual reviewed release path, not by bypassing the missing artifact or publishing an unreviewed binary. Public site not verified.
+- New GPL mod CI validates a package but withholds binary upload pending SDK distribution review. Web corresponding source, linked dependencies and runtime notices remain open. Keep both holds. Current host/API/build, Windows/Proton gameplay and paired performance evidence remain missing.
+
+### Evidence-based readiness rubric
+
+Equal weight across 14 components; each row has four equally weighted milestones, listed in order. [x] denotes evidence from the inspected baseline or historical builds where stated, not a new test of the diagnostic patch. [ ] denotes missing evidence. Percentages are milestone coverage, not a probability of success. Do not award new credit merely for edits or pending CI. Optional desktop binary distribution is not a mandatory release gate; desktop score tracks implementation and usability only.
+
+| Component | Milestones | Coverage |
+| --- | --- | ---: |
+| Core speedometer | [x] source implementation; [x] core CI; [x] historical pinned SDK compilation; [ ] gameplay | 75% |
+| Built-in designs | [x] templates; [x] core layout tests; [x] designer integration; [ ] actual game verification | 75% |
+| Custom themes | [x] parser/catalog; [x] regression tests; [x] runtime integration; [ ] game import/restart | 75% |
+| Configuration and persistence | [x] implementation; [x] preference tests; [x] synthetic runtime integration; [ ] actual restart | 75% |
+| In-game controls | [x] controls and queue; [x] synthetic tests; [x] historical adapter build; [ ] host input lifecycle | 75% |
+| Desktop designer | [x] implementation; [x] Windows/Linux builds; [x] GUI tests; [ ] manual drag/dialog acceptance | 75% |
+| Web designer | [x] existing Qt port; [x] two-engine startup; [x] instrumented interaction and real file gestures; [ ] source-built/manual production acceptance | 75% |
+| Automated testing | [x] core matrix; [x] designer/browser tests; [x] provenance and historical SDK/package tests; [ ] all required candidate checks green | 75% |
+| Licensing and distribution | [x] project policy and legacy notices; [x] staged dependency evidence; [ ] SDK and browser linked-source/security review; [ ] durable complete source offer | 50% |
+| Windows compatibility | [x] pinned SDK x64 compilation; [x] historical PE/package audit; [ ] clean actual host launch; [ ] functional/stability acceptance | 50% |
+| Proton compatibility | [x] documented preflight and test procedure; [ ] verified host launch; [ ] functional acceptance; [ ] extended stability | 25% |
+| Performance validation | [x] documented synthetic baseline; [ ] paired gameplay runs; [ ] render timing; [ ] sufficient evidence of targets | 25% |
+| Release packaging | [x] legacy prerelease assets; [x] historical package and checksum audit; [ ] reviewed candidate permanent assets; [ ] final clean installation/release reconciliation | 50% |
+| GitHub Pages deployment | [x] main deployment workflow; [ ] matching reviewed artifact; [ ] deployment; [ ] live website acceptance | 25% |
+| **Overall** | **33 of 56 milestones** | **59% (rounded)** |
+
+The previous 76% estimate is not directly comparable because its scoring rubric was unspecified. The lower baseline reflects unresolved acceptance gates, not evidence of a new regression. Highest priority: obtain pinned SDK CI and investigate actual host rejection with logs, preserving compatibility checks. Independently follow the source rebuild and complete dependency distribution review. Do not promote main or publish stable 1.0 yet.
