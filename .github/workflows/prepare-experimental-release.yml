@@ -1,0 +1,102 @@
+name: Prepare experimental mod release
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/prepare-experimental-release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: experimental-release-0.1.0
+  cancel-in-progress: false
+env:
+  CANDIDATE_SHA: 54eea7d4738af0968299269bfb0c364e6db00df5
+  CANDIDATE_RUN: '48916701361'
+  MOD_ZIP_SHA: b0ee4872a277c3c7b36f7e7a2babdca2bc1099e0f003c48b85214921391d94e1
+  MOD_DLL_SHA: 47ae716a4f288951fb9307cc2e57c7a8a97cee1d6f22b54084f90d458b1120e2
+  RELEASE_TAG: v0.1.0-experimental.1
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download exact passing candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh run view "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$CANDIDATE_SHA"
+          test "$(gh run view "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --json conclusion --jq .conclusion)" = success
+          gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name LardsSpeedo-experimental-win64 --dir release
+          cd release
+          echo "$MOD_ZIP_SHA  LardsSpeedo-experimental-win64.zip" | sha256sum -c -
+      - name: Independently inspect archived contents without executing binaries
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, zipfile
+          from pathlib import Path
+          package = Path("release/LardsSpeedo-experimental-win64.zip")
+          expected = {"BUILD.txt", "EXPERIMENTAL.md", "LICENSE", "LardsSpeedo.dll", "mod.toml", "speedo.conf.example", "themes/custom-bar.speedo", "SHA256SUMS.txt"}
+          root = "lards-speedo/"
+          with zipfile.ZipFile(package) as z:
+              names = [i.filename for i in z.infolist() if not i.is_dir()]
+              assert len(names) == len(expected) and set(names) == {root + n for n in expected}, "unexpected package files"
+              records = {}
+              for line in z.read(root + "SHA256SUMS.txt").decode("ascii").splitlines():
+                  digest, name = line.split("  ", 1)
+                  assert name not in records
+                  records[name] = digest
+              assert set(records) == expected - {"SHA256SUMS.txt"}
+              for name, digest in records.items():
+                  assert hashlib.sha256(z.read(root + name)).hexdigest() == digest, name
+              assert records["LardsSpeedo.dll"] == os.environ["MOD_DLL_SHA"]
+              assert ("Source commit: " + os.environ["CANDIDATE_SHA"]) in z.read(root + "BUILD.txt").decode("utf-8-sig")
+              assert "enabled = false" in z.read(root + "mod.toml").decode("utf-8-sig")
+          Path("release/SHA256SUMS.txt").write_text(os.environ["MOD_ZIP_SHA"] + "  " + package.name + "\n", encoding="ascii")
+          print("Verified candidate ZIP, file manifest, DLL hash, source commit and disabled manifest.")
+          PY
+      - name: Stage release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: experimental-release-0.1.0
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+  draft:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-release-0.1.0
+          path: release
+      - name: Prepare unpublished draft prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          test "$(sha256sum LardsSpeedo-experimental-win64.zip | cut -d ' ' -f 1)" = "$MOD_ZIP_SHA"
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; leaving it untouched."
+            exit 1
+          fi
+          cat > notes.md <<EOF
+          Experimental Windows x64 speedometer mod for GTA VI offline story mode.
+          Source: $CANDIDATE_SHA
+          Build: https://github.com/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN
+          Core and synthetic SDK tests passed; package integrity checked.
+          Gameplay compatibility, native input behavior and FPS impact are not verified.
+          Requires compatible ModSDK 1.6, larp or darner, game build 1794606036 and host ImGui.
+          Disabled by default. Do not bypass compatibility checks.
+          The standalone designer is optional and distributed separately.
+          EOF
+          gh release create "$RELEASE_TAG" LardsSpeedo-experimental-win64.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$CANDIDATE_SHA" --draft --prerelease --title "Lard's Speedo v0.1.0 Experimental 1" --notes-file notes.md
