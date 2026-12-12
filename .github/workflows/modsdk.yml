@@ -5,6 +5,7 @@ on:
     branches: [Dev]
     paths:
       - 'src/modsdk_entry.cpp'
+      - 'tools/audit_import_library.py'
       - 'tests/modsdk_adapter_tests.cpp'
       - 'include/lards_speedo/**'
       - 'mod.toml'
@@ -224,6 +225,12 @@ jobs:
             }
           }
           Write-Host 'All four tracked SDK inputs match reviewed hashes; compiled headers match pinned upstream sources.'
+      - name: Inspect pinned ImGui import library structure
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk'
+          python tools/audit_import_library.py "$sdk/lib/imgui.lib" audit/imgui-import-library.json
+          if ($LASTEXITCODE -ne 0) { throw 'Import library structure review failed' }
       - name: Run pinned SDK synthetic adapter tests
         shell: pwsh
         run: |
