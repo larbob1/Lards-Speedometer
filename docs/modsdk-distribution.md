@@ -1,0 +1,26 @@
+# ModSDK distribution evidence and source access
+
+Status: **candidate only; distribution hold remains active**. This document is a technical record, not a completed legal determination.
+
+## Build inputs
+
+- The project's own corresponding source is in PROJECT-SOURCE.tar.gz in the candidate package, identified by BUILD.txt. It contains the build workflow and CMake configuration.
+- The build uses the publisher's [ModSDK 1.6.0-beta.1 SDK archive](https://git.gtahub.st/jack/mod-sdk/releases/download/v1.6.0-beta.1/modsdk-1.6.0-sdk.zip), SHA-256 `092d563f89aca1d01b6f97cc59331467a46e577962ac125edb9b5777c2748d4a`. The publisher's [source repository](https://git.gtahub.st/jack/mod-sdk) and [release](https://git.gtahub.st/jack/mod-sdk/releases/tag/v1.6.0-beta.1) are reference locations; durable access and exact source correspondence still require verification.
+- Configure a Windows x64 target with the SDK's CMake package and the exact include directory using the instructions in .github/workflows/modsdk.yml. The designer is not required.
+- The host supplies imgui.dll. Do not copy the host, game binaries, saves or unrelated SDK files into the mod distribution.
+
+## Reviewed notices
+
+CI run 49013680740, commit 1be095d02daedef41b95019e09f04c365076f372, produced audit artifact 16633472368. Independent inspection verified ZIP integrity and SHA-256 `327f3e5b041be51346e281fd0ea609955d09170dfaaa715618572168c17d710c` and all four retained notice file hashes against the 129-file inventory. The actual archive texts identify ModSDK, ImGui and rage.tools as MIT. THIRD_PARTY.md also identifies MinHook as BSD-2-Clause and certain NativeDB parameter data as CC BY 4.0. It identifies ImGui v1.93.1 at 1ddd7ee13d12cf2663ca175141e38398fab39711 and MinHook v1.3.4 at c3fcafdc10146beb5919319d0683e44e3c30d537. These are publisher-recorded identities, not independent source correspondence proof.
+
+The PE audit lists imgui.dll and KERNEL32.dll as direct imports, including 13 named ImGui imports. It does not by itself establish which inline or static code is embedded. The candidate includes copies of the exact SDK notices in licenses/modsdk, rather than replacing those notices with the project GPL. No SDK library or game binary is intentionally bundled.
+
+## Still required before public binary distribution
+
+- Inspect exact SDK build inputs, including compiled headers, CMake package scripts and the import library, to establish what is incorporated and what is external.
+- Verify the corresponding SDK and ImGui source revisions, any generated inputs needed to rebuild, and the applicable terms and attribution for incorporated data.
+- Provide a durable complete corresponding-source path for the distributed version, verify a clean rebuild and include all required notices.
+- Review relevant dependency security issues and record any mitigation.
+- Preserve the previously distributed MIT release and keep the new GPL binary upload hold until review is complete.
+
+The development package and its source/access information are not a final GPL distribution offer.
