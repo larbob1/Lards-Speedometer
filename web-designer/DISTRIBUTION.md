@@ -73,3 +73,7 @@ Run 48942219302 collected 301 source notices, resolved all 51 declared reference
 ## Browser test-driver reliability
 
 Run 48942219301 passed production startup and Chromium interaction but Firefox timed out awaiting invalid filename rejection before the real download test. Its last status remained Design updated, with no reported page errors. This does not isolate a product defect versus a missed test command. The instrumented driver now invokes non-file Qt signals directly and uses dedicated real-click buttons for file import and export, with per-command acknowledgement. The production binary is unchanged by the driver changes. The complete test suite remains a mandatory release gate, and a test-driver pass does not replace real editor mouse and keyboard validation.
+
+## Integrated packaging and browser follow-up
+
+Run 48942607955 passed the integrated source and license staging and both browser interaction tests. Run 48942861983 independently passed staging (301 Qt and nine Emscripten notice files) and Chromium but repeated the intermittent Firefox invalid-filename status failure. A test-only command now exercises the same export method for rejection, with synchronous snapshot publication after every command and direct references to the actual Import/Export buttons for genuine file gestures. Successful export still requires a trusted browser click and a real download event. No production filename checks or test assertions have been removed. The corrected harness must pass CI; the full source correspondence and manual usability gates remain open.

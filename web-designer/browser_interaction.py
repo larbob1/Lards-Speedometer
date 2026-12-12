@@ -40,9 +40,10 @@ def exercise(page):
     cmd(8, 123)
     cmd(9, 1)
     wait("window.__speedoTestSnapshot.mph === 123 && window.__speedoTestSnapshot.unit === 1")
-    cmd(12, 1)
-    cmd(1)
-    wait("window.__speedoTestSnapshot.status.includes('1-64')")
+    # No browser download should be requested for a rejected filename.
+    # Check the synchronous outcome of the actual export method.
+    cmd(14)
+    assert "1-64" in snapshot()["status"], snapshot()
     cmd(12, 0)
     with page.expect_download(timeout=15000) as download:
         cmd(1)

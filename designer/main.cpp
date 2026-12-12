@@ -386,14 +386,19 @@ public:
         connect(dirty_timer,&QTimer::timeout,this,[this]{speedo_browser_dirty(dirty()?1:0);});
         dirty_timer->start(100);
 #ifdef SPEEDO_WEB_TEST
-        web_test_command=[this](int action,int value){
+        const auto publish_test_state=[this]{
+            const auto theme=designer_.export_text();
+            const auto status=status_->text().toUtf8();
+            speedo_test_snapshot(theme.c_str(),status.constData(),int(designer_.theme().count),canvas_->mph,int(canvas_->unit),dirty()?1:0);
+        };
+        web_test_command=[this,open,save,publish_test_state](int action,int value){
             const auto press=[this](const QString& label){
                 for(auto* button:findChildren<QPushButton*>())
                     if(button->text()==label&&button->isEnabled()){button->click();return;}
             };
             switch(action){
-            case 0: press("Import");break;
-            case 1: press("Export");break;
+            case 0: open->click();break;
+            case 1: save->click();break;
             case 2: kinds_->setCurrentIndex(value);press("Add layer");break;
             case 3: press("Undo");break;
             case 4: press("Redo");break;
@@ -406,15 +411,15 @@ public:
             case 11: fields_[0]->setValue(value);press("Apply properties");break;
             case 12: download_name_->setText(value?"Bad Name.speedo":"My-Speedometer.speedo");break;
             case 13: press("New");break;
+            // A rejected filename needs no trusted browser gesture.
+            // Exercise the exact export path, not a separate validator.
+            case 14: download_name_->setText("Bad Name.speedo");export_file();break;
             }
+            publish_test_state();
         };
         speedo_test_install();
         auto* test_timer=new QTimer(this);
-        connect(test_timer,&QTimer::timeout,this,[this]{
-            const auto theme=designer_.export_text();
-            const auto status=status_->text().toUtf8();
-            speedo_test_snapshot(theme.c_str(),status.constData(),int(designer_.theme().count),canvas_->mph,int(canvas_->unit),dirty()?1:0);
-        });
+        connect(test_timer,&QTimer::timeout,this,publish_test_state);
         test_timer->start(50);
 #endif
 #endif

@@ -41,3 +41,7 @@ A separate instrumented WASM build exercises Qt widget signals and real browser 
 The package_site.py script creates a branded index.html from the Qt-generated shell, preserves the tested loader, includes only expected assets, excludes the test driver, and records provenance and SHA-256 sums. Browser startup tests run against this staged site. This is not authorization to redistribute the Qt-linked binary. The CI review artifact contains metadata, not executable web assets.
 
 See [DISTRIBUTION.md](DISTRIBUTION.md) for the release review.
+
+## Integrated candidate
+
+Run 48942607955 passed the full browser suite and integrated notice staging. Run 48942861983 passed the integrated package again but had an intermittent Firefox invalid-filename status failure. Test-only synchronous state capture and an explicit rejection check are under validation. Production code paths remain unchanged. Release is still gated.
