@@ -42,6 +42,33 @@ jobs:
           "SPEEDO_SDK_INCLUDE_DIR=$($header.Directory.Parent.FullName)" >> $env:GITHUB_ENV
           Write-Host 'Pinned SDK header SHA256:'
           Get-FileHash $header.FullName -Algorithm SHA256
+      - name: Record pinned SDK distribution evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'modsdk-sdk')).Path
+          $archive = Join-Path $env:RUNNER_TEMP 'modsdk-sdk.zip'
+          New-Item -ItemType Directory -Force audit | Out-Null
+          $inventory = @(Get-ChildItem $sdk -Recurse -File -Force | ForEach-Object {
+            [pscustomobject]@{
+              path = [IO.Path]::GetRelativePath($sdk, $_.FullName).Replace('\','/')
+              bytes = $_.Length
+              sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+          } | Sort-Object path)
+          if ($inventory.Count -eq 0) { throw 'Empty SDK inventory' }
+          $notices = @($inventory | Where-Object {
+            $_.path -match '(?i)(^|/)(license[^/]*|copying[^/]*|notice[^/]*|copyright[^/]*|third.party[^/]*)($|/)'
+          })
+          $evidence = [ordered]@{
+            project_commit = $env:GITHUB_SHA
+            sdk_version = '1.6.0-beta.1'
+            sdk_archive_sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            files = $inventory
+            notice_candidates = $notices
+          }
+          $evidence | ConvertTo-Json -Depth 6 | Set-Content audit/sdk-distribution-inventory.json -Encoding utf8
+          Write-Host "Inventoried $($inventory.Count) SDK files and $($notices.Count) notice candidates; review remains required."
       - name: Configure DLL only
         shell: pwsh
         run: cmake -S . -B build -A x64 -DSPEEDO_BUILD_MOD=ON -DSPEEDO_BUILD_DESIGNER=OFF -DBUILD_TESTING=OFF "-Dmodsdk_DIR=$env:SPEEDO_SDK_CMAKE_DIR" "-DSPEEDO_MODSDK_INCLUDE_DIR=$env:SPEEDO_SDK_INCLUDE_DIR"
@@ -74,6 +101,8 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $headers -notmatch '(?im)^\s*8664\s+machine\s*\(x64\)' -or $headers -notmatch '(?im)^\s+DLL\s*$') { throw 'Expected x64 PE DLL' }
           $exports = & $dumpbin.FullName /exports $dll | Out-String
           if ($LASTEXITCODE -ne 0 -or $exports -notmatch '\bmodsdk_mod_load\b') { throw 'Missing expected mod entry point' }
+          $symbols = & $dumpbin.FullName /imports $dll | Out-String
+          if ($LASTEXITCODE -ne 0) { throw 'Import symbol inspection failed' }
           $imports = & $dumpbin.FullName /dependents $dll | Out-String
           if ($LASTEXITCODE -ne 0) { throw 'Dependency inspection failed' }
           if ($imports -match '(?i)\b(?:Qt[56][\w.-]*|speedo_designer|ModLard)\.dll\b') { throw 'Unexpected designer or mod manager dependency' }
@@ -83,6 +112,7 @@ jobs:
           $headers | Set-Content audit/PE-headers.txt
           $imports | Set-Content audit/PE-dependencies.txt
           $exports | Set-Content audit/PE-exports.txt
+          $symbols | Set-Content audit/PE-import-symbols.txt
       - name: Stage experimental package
         shell: pwsh
         run: |
