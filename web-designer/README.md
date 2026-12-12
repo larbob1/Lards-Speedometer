@@ -1,32 +1,27 @@
-# Browser designer: Qt WebAssembly port
+# Lard's Speedo Designer — Web
 
-Status: initial port and compile-only CI; not deployed. The owner chose to reuse the existing native Qt Widgets editor rather than rewrite it.
+Create custom speedometers directly in your browser, without installing an application or opening the game.
 
-## Design
+**Availability:** The browser edition has passed compilation and startup tests in Chromium and Firefox. It has not been published yet.
 
-Build the existing designer/main.cpp with Qt 6.8.3 and Emscripten 3.1.56, single-threaded. Reuse the exact editor model, templates, renderer, parser, serializer, undo/redo and layer controls. The mod and native designer remain separate build targets. No new theme format, JS parser, backend service, accounts or game access.
+## Using the designer
 
-Browser-specific adaptations: asynchronous file import and download, filename validation, nonblocking color and discard dialogs. A browser file input checks the 8 KiB limit before reading selected bytes; a fixed-size WASM buffer and the shared parser enforce the limit again. A beforeunload listener requests the browser's standard warning for unsaved work, subject to browser policy. The Qt export API requests a download but cannot confirm it completed; the UI does not mark it saved. All of these behaviors require browser verification.
+1. Choose a built-in template or start a new design.
+2. Add, reorder and customize layers.
+3. Adjust the simulated speed and preview MPH or km/h.
+4. Export a `.speedo` file with a compatible filename, such as `My-Speedometer.speedo`.
+5. To use it with Lard's Speedo, copy the exported file into the mod's themes directory and select it with F11.
 
-## Build
+Import an existing `.speedo` file to edit it. The editor supports undo and redo. All editing and file handling take place in your browser. Confirm downloaded files before discarding work.
 
-Use matching host Qt 6.8.3 and wasm_singlethread Qt 6.8.3 with Emscripten 3.1.56 activated. Configure with the WASM Qt kit's qt-cmake:
+No account, game files or desktop Qt installation is required for the web edition.
 
-    qt-cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF
-    cmake --build build-wasm --target speedo_designer
+## Website
 
-Serve generated HTML/JS/WASM via a local HTTP server, not file://. The compile-only CI workflow intentionally does not upload or deploy the binary until redistribution review and browser validation. Single-threaded avoids requiring cross-origin isolation headers.
+Planned address: https://larbob1.github.io/Lards-Speedometer/
 
-## Release gates
+The website will be linked from the main project README after deployment is verified.
 
-- [ ] WASM compilation succeeds and generated loader files are complete.
-- [ ] Native tests remain green; diagnose existing unrelated Windows GUI timeout.
-- [ ] Browser launch in Chromium and Firefox under repository subpath.
-- [ ] Browser import size preflight, cancellation, export and reimport; compare canonical files to runtime parser.
-- [ ] Exercise all layer types and templates, preview at both units, history and reorder, color picker, invalid input, unsaved-change handling and keyboard controls.
-- [ ] Verify standard browser tab closure warning and browser download behavior; document limitations.
-- [ ] Review exact Qt static-link distribution obligations (including matching corresponding source, notices and user relinking/rebuild requirements as applicable), dependency inventory and licenses. No public WASM artifact until reviewed.
-- [ ] Promote a validated static site with index.html at its root as speedo-web-designer-site, in a successful Dev push workflow named Web designer checks.
-- [ ] Manually dispatch the existing gated Pages workflow on main with the reviewed Dev SHA and CI run ID. Verify deployed URL before linking from public README.
+## Development
 
-The intended address is https://larbob1.github.io/Lards-Speedometer/. The experimental mod release remains independent of this milestone.
+See [build and release notes](DEVELOPMENT.md) for the WebAssembly toolchain, CI checks, known limitations and publication requirements.
