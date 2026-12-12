@@ -39,7 +39,7 @@ cmake --build . --parallel 2 2>&1 | tee "$work/review/qtbase-build.log"
 cmake --install . 2>&1 | tee "$work/review/qtbase-install.log"
 cd "$work/svg-build"
 "$prefix/bin/qt-configure-module" "$work/qtsvg-everywhere-src-6.12.1" \
-  -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF \
+  -- -DQT_BUILD_TESTS=OFF -DQT_BUILD_EXAMPLES=OFF \
   2>&1 | tee "$work/review/qtsvg-configure.log"
 cmake --build . --parallel 2 2>&1 | tee "$work/review/qtsvg-build.log"
 cmake --install . 2>&1 | tee "$work/review/qtsvg-install.log"
