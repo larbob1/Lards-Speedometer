@@ -51,3 +51,15 @@ All three compiled headers match exact upstream revisions byte for byte. The two
 - a33fdadc57030c47eaa7e954e566c5d86a61034d84267e065a638d29805f1859
 
 This supports classification as an import library rather than a static ImGui implementation library. The build does not ship imgui.dll, the loader, or the SDK ZIP. CI now checks the reviewed structural baseline and the three descriptor hashes. The audit does not establish legal compliance on its own: complete source/build-input availability, applicable license terms, dependency security and the final reviewed package remain open.
+
+## Packaged project source rebuild (verified)
+
+Run [49016672227](https://github.com/larbob1/Lards-Speedometer/actions/runs/49016672227) at 12ecdb3d239cdc13a0c627d7047f4b00800f47ce passed a clean rebuild from the exact source tarball extracted from the candidate package. Audit artifact 16633844715 was independently checked: SHA-256 81d7addeed98e200d30e0b11a977ad51c932d3f0b790fe10028efb298988d1d8; all ZIP CRCs passed. The source archive digest was fae3a1b5ec2b375077ceb433826a8e7ae667170b81d054f0505afa60740d0600. Both original and rebuilt DLLs passed the x64/entry-point checks and import imgui.dll and kernel32.dll only. The rebuilt adapter tests passed. The two binary digests differed; this is rebuildability evidence, not a reproducible-build claim. The external SDK was the same verified archive in both builds.
+
+## Dependency security screening (2026-12-12)
+
+- [ImGui security policy](https://github.com/ocornut/imgui/security) lists no published repository advisories at inspection. Its intended trust model assumes trusted code/data. The pinned v1.93.1 is identified in the [upstream releases](https://github.com/ocornut/imgui/releases). This project uses the host ImGui runtime; it does not distribute that runtime or independently certify the host.
+- The [ModSDK release](https://git.gtahub.st/jack/mod-sdk/releases/tag/v1.6.0-beta.1) is a beta, with publisher testing on LarpCity 1.2.4 and game build 1794606036. No dedicated public SDK security advisory listing was located during this limited search. This is not proof of absence of vulnerabilities or compatibility with later loaders.
+- Preserve exact dependency pins, bounded custom theme parsing, no bundled external runtime, and fail-closed host/API checks. Actual host behavior and security cannot be inferred from synthetic tests. A later security review should revisit these sources and applicable vulnerability databases at candidate promotion.
+
+The project source archive rebuild passed; durable access to external build inputs and the final distribution review remain open. Do not lift the binary hold based only on this screening.
