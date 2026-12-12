@@ -72,3 +72,13 @@ Run only after functional tests pass. Keep scene, graphics settings, resolution,
 - Untested items:
 
 Do not promote a stable release until the intended platform's acceptance gates pass. See [full validation procedure](experimental-validation.md) and [release gates](release-readiness.md). 
+
+## Optional read-only diagnostic collector
+
+From the reviewed project source tree, with Python 3.11 or newer, run:
+
+```sh
+python3 tools/collect_mod_diagnostics.py "/exact/path/to/lards-speedo" --log "/exact/path/to/existing-loader.log"
+```
+
+Omit --log if its exact location is unknown. Select the mod-owned directory containing its manifest; do not point the collector at the game directory. It reads only the fixed manifest and DLL names, and optionally the last 1 MiB of the explicitly selected regular log file. It rejects symbolic links at these file paths, never scans other folders, launches the game or changes files, and emits a JSON summary with no raw log lines or local paths. Review the output before sharing. A count of zero does not mean a failure did not occur: other log formats, older entries and messages not matching the known markers are not covered. Host version, game build and API version still need to be provided separately from existing host information. The collector is not an installation or compatibility bypass.
