@@ -161,8 +161,8 @@ MODSDK_EXPORT int modsdk_mod_load(const modsdk_api* api,modsdk_mod* self){
         !api->overlay_capture_input||!api->tick_add)
         return reject("Speedometer load refused: required host callback missing");
     try{
-        if(!supported_modsdk_game(api->game()))
-            return reject("Speedometer load refused: unsupported or incomplete host/game build");
+        if(const auto* reason=modsdk_game_rejection(classify_modsdk_game(api->game())))
+            return reject(reason);
         const auto* root=api->mod_dir(self);
         if(!root||!*root)return reject("Speedometer load refused: mod directory unavailable");
         // Do not replace callback-owned state on an unexpected second load.

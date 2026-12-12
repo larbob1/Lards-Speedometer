@@ -4,7 +4,7 @@ Use this report for the first controlled offline test. The mod is experimental. 
 
 ## Current candidate status
 
-No new GPL binary is available for distribution yet. The last completed SDK compilation and archive validation before the source-correspondence gate was added is [run 49014158904](https://github.com/larbob1/Lards-Speedometer/actions/runs/49014158904), commit `9df12bd29fd8d585f436a397108f1a3017fd5aaa`. This run retained audit metadata only, not an installable mod package. Do not attempt to install the audit ZIP. Historical prerelease builds must not be substituted for the current candidate when reporting acceptance.
+No new GPL binary is available for distribution yet. A verified SDK compilation, package validation and independent source rebuild is [run 49017292683](https://github.com/larbob1/Lards-Speedometer/actions/runs/49017292683), commit `33071c0bbd3ae7f0fac71b56c0a11bfca2f711e9`. This run retained audit metadata only, not an installable mod package. Do not attempt to install the audit ZIP. Historical prerelease builds must not be substituted for the current candidate when reporting acceptance.
 
 For an authorized locally built or future released test candidate, record its source commit, matching CI run if applicable, ZIP and DLL SHA-256, and BUILD.txt identity. Verify the extracted package's SHA256SUMS.txt before activation. Leave the following functional phases untested until a candidate and compatibility evidence are available.
 
@@ -18,7 +18,7 @@ If the previously installed speedometer no longer works, this information can be
 - Existing loader messages mentioning the speedometer, failed native signatures, missing imports, incompatibility or callback registration. Copy only relevant lines and redact personal paths and credentials.
 - Whether the game launches normally with the mod already disabled, if known; do not change the installation solely to complete this read-only report.
 
-Do not assume a loader version change implies a particular game build or API change. Do not bypass compatibility checks. This triage does not require a new binary.
+New source builds distinguish missing or incomplete game information, missing host/build identity and unsupported host/build in fixed log messages. Older installed builds may only report a generic incompatibility message or be rejected by the manifest before the adapter executes. Do not assume a loader version change implies a particular game build or API change. Do not bypass compatibility checks. This triage does not require a new binary.
 
 ## Phase 1: Read-only preflight
 

@@ -88,5 +88,34 @@ int main(){
     if(supported_modsdk_game(&game)||supported_modsdk_game(nullptr))return 22;
     game.size=offsetof(modsdk_game,build);
     if(supported_modsdk_game(&game))return 23;
+    using Compatibility=GameCompatibility;
+    if(classify_modsdk_game(nullptr)!=Compatibility::missing_game)return 24;
+    if(classify_modsdk_game(&game)!=Compatibility::incomplete_game)return 25;
+    game.size=sizeof(game);game.host=nullptr;
+    if(classify_modsdk_game(&game)!=Compatibility::missing_host)return 26;
+    game.host="";
+    if(classify_modsdk_game(&game)!=Compatibility::missing_host)return 27;
+    game.host="unknown";
+    if(classify_modsdk_game(&game)!=Compatibility::unsupported_host)return 28;
+    game.host="larp";game.build=nullptr;
+    if(classify_modsdk_game(&game)!=Compatibility::missing_build)return 29;
+    game.build="";
+    if(classify_modsdk_game(&game)!=Compatibility::missing_build)return 30;
+    game.build="unknown";
+    if(classify_modsdk_game(&game)!=Compatibility::unsupported_build)return 31;
+    game.build="1794606036";
+    if(classify_modsdk_game(&game)!=Compatibility::supported||
+       modsdk_game_rejection(Compatibility::supported)!=nullptr)return 32;
+    for(auto result:{Compatibility::missing_game,Compatibility::incomplete_game,
+                     Compatibility::missing_host,Compatibility::missing_build,
+                     Compatibility::unsupported_host,Compatibility::unsupported_build}){
+        const auto* message=modsdk_game_rejection(result);
+        if(!message||!*message)return 33;
+        for(auto other:{Compatibility::missing_game,Compatibility::incomplete_game,
+                        Compatibility::missing_host,Compatibility::missing_build,
+                        Compatibility::unsupported_host,Compatibility::unsupported_build}){
+            if(other!=result&&std::strcmp(message,modsdk_game_rejection(other))==0)return 34;
+        }
+    }
     std::cout<<"Pinned SDK adapter tests passed\n";
 }
