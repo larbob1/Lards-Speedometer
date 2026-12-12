@@ -35,6 +35,7 @@ if [[ -n "${QT_ROOT_DIR:-}" && "$QT_ROOT_DIR" != "$prefix" ]]; then
     exit 1
   fi
 fi
-python3 "$project/web-designer/package_site.py" "$build" "$site" "$sha"
+# The packager reads project license files relative to its working directory.
+(cd "$project" && python3 web-designer/package_site.py "$build" "$site" "$sha")
 (cd "$site" && sha256sum -c SHA256SUMS.txt)
 echo "Staged production designer. Dependency notice staging and distribution review still required."
