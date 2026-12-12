@@ -1,20 +1,16 @@
 # Experimental gameplay validation
 
-This is an unreleased development build, not a compatibility promise. The first successful compilation was run 48841487822 at dfa17daf65afae12a50ec849841f5dda056ce7c4. The SDK archive is checksum-pinned. The binary was compiled for Windows x64 using ModSDK 1.6.0-beta.1; the same Windows DLL is the candidate for Proton. No Qt, designer, ModLard or game files are bundled.
+This is an unreleased development build, not a compatibility promise. The first successful compilation was run 48841487822 at dfa17daf65afae12a50ec849841f5dda056ce7c4. The SDK archive is checksum-pinned. The binary was compiled for Windows x64 using ModSDK 1.6.0-beta.1; the same Windows DLL is the candidate for Proton. No Qt, designer or game files are bundled.
 
-## Verified experimental test candidate
+## Candidate identity and distribution status
 
-The latest verified candidate at the time of this document update is build commit `c104a9653ca1f06513c84e3f2aa534e64faeaad8`, [CI run 48855900136](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900136). It passed exact-header SDK adapter tests, x64 compilation, PE inspection and extracted ZIP verification. Core Windows/Linux and Linux designer tests passed at run 48855900099. The input queue uses monotonic reset acknowledgments; modal recovery requires a current closed UI snapshot. These are synthetic test and compilation results, not real host validation.
+The most recent completed SDK build and archive verification before addition of the source-correspondence gate was [run 49014158904](https://github.com/larbob1/Lards-Speedometer/actions/runs/49014158904), source commit `9df12bd29fd8d585f436a397108f1a3017fd5aaa`. It retained binary audit metadata only. A newer viewport input recovery fix is awaiting full SDK and runtime verification. No new GPL mod ZIP has been uploaded while dependency source review remains open. See [ModSDK distribution evidence](modsdk-distribution.md).
 
-- [Mod ZIP artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900136/artifacts/16561565217)
-- [Binary audit artifact](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900136/artifacts/16560605995)
-- Inner mod ZIP SHA-256: `f4dea9029f6a599dd8b9a8d19ac16f554cbab5d13e1c592cb13c402808fd3266`
-- DLL SHA-256: `9acae35e4559ab316b04796eb6f6a2f951be35d98642b4d3891f389589df8513`
-- Pinned SDK header SHA-256: `ca73f33404e291937c2efbfc2f6052233e23d9492ddad10d034846262bd47688`
+This guide is copied into candidate packages as EXPERIMENTAL.md. For any authorized locally built or future published package, use its own BUILD.txt and SHA256SUMS.txt, not hashes from older commits. Record the exact matching source commit, package digest, DLL digest and CI run (if applicable). GitHub Actions artifacts may expire; an audit artifact is not an installable package.
 
-**Package identity:** This guide is also copied into later builds as EXPERIMENTAL.md. The reference hashes above describe only the named historical candidate, not every subsequent package. For the downloaded package itself, use its BUILD.txt and SHA256SUMS.txt and the matching CI run. GitHub may wrap the inner ZIP in an outer archive. Artifacts expire after 14 days.
+For the existing malfunction, collect the read-only triage information in [local-test-report.md](local-test-report.md) before loading a new binary. Do not reuse historic builds as evidence of acceptance for the current source.
 
-The earlier binary audit verified imgui.dll (host provided) and KERNEL32.dll imports, without Qt or ModLard. The current build passes the same audit gate. No hot-unload support. Exact-header tests confirm the capture function returns void, but do not demonstrate capture behavior or loader cleanup after a rejected registration. Host compatibility, input release, cleanup and actual FPS remain unverified.
+The earlier binary audit verified imgui.dll (host provided) and KERNEL32.dll imports, without Qt. The named completed build passed the same audit gate; newer source must be verified separately. No hot-unload support. Exact-header tests confirm the capture function returns void, but do not demonstrate capture behavior or loader cleanup after a rejected registration. Host compatibility, input release, cleanup and actual FPS remain unverified.
 
 ## Handoff order
 

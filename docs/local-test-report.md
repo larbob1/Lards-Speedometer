@@ -2,14 +2,23 @@
 
 Use this report for the first controlled offline test. The mod is experimental. No gameplay result has been recorded yet.
 
-## Exact candidate
+## Current candidate status
 
-- Build: 8b12e7a0cf07fe50c2ee637a0a599b64c91d5eda
-- [Download mod](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48856327776/artifacts/16561560534)
-- [Passing build and audit](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48856327776)
-- Inner ZIP SHA-256: 5c57f5114672fe7231cbf04c89eefa76be4b7fe6c97d4e213050602b158489d4
-- DLL SHA-256: db455263ce8e00b5b74f72f150093569bd4ccbf36baf564a59d3f36229e5b4fc
-- Extract both archive layers if present. On Linux, from the extracted mod directory, run `sha256sum -c SHA256SUMS.txt`. Stop if any checksum fails.
+No new GPL binary is available for distribution yet. The last completed SDK compilation and archive validation before the source-correspondence gate was added is [run 49014158904](https://github.com/larbob1/Lards-Speedometer/actions/runs/49014158904), commit `9df12bd29fd8d585f436a397108f1a3017fd5aaa`. This run retained audit metadata only, not an installable mod package. Do not attempt to install the audit ZIP. Historical prerelease builds must not be substituted for the current candidate when reporting acceptance.
+
+For an authorized locally built or future released test candidate, record its source commit, matching CI run if applicable, ZIP and DLL SHA-256, and BUILD.txt identity. Verify the extracted package's SHA256SUMS.txt before activation. Leave the following functional phases untested until a candidate and compatibility evidence are available.
+
+### Existing-installation failure triage (read-only)
+
+If the previously installed speedometer no longer works, this information can be collected now without installing or modifying anything:
+
+- Exact installed mod version, manifest's enabled setting, and DLL hash (if available).
+- Host/loader name and version, actual game build ID and advertised ModSDK API version from existing logs or host documentation.
+- Last known working host/game version, first failing version, and whether the host shows the mod as loaded, disabled or rejected.
+- Existing loader messages mentioning the speedometer, failed native signatures, missing imports, incompatibility or callback registration. Copy only relevant lines and redact personal paths and credentials.
+- Whether the game launches normally with the mod already disabled, if known; do not change the installation solely to complete this read-only report.
+
+Do not assume a loader version change implies a particular game build or API change. Do not bypass compatibility checks. This triage does not require a new binary.
 
 ## Phase 1: Read-only preflight
 
