@@ -10,11 +10,14 @@ URL = "http://127.0.0.1:8766/Lards-Speedometer/"
 def exercise(page):
     page.goto(URL, wait_until="domcontentloaded", timeout=60000)
     page.wait_for_function("window.__speedoTestSnapshot && document.documentElement.dataset.speedoReady === 'true'", timeout=120000)
-    button = page.locator("#speedo-test-command")
-
     def cmd(action, value=0):
-        button.evaluate("(b, args) => { b.dataset.action=args[0]; b.dataset.value=args[1]; }", [action, value])
-        button.click()
+        before = page.evaluate("window.__speedoTestAck")
+        if action in (0, 1):
+            target = "#speedo-test-import" if action == 0 else "#speedo-test-export"
+            page.locator(target).click()
+        else:
+            page.evaluate("([a, v]) => window.__speedoTestInvoke(a, v)", [action, value])
+        page.wait_for_function("n => window.__speedoTestAck === n", arg=before + 1, timeout=15000)
 
     def wait(expression, arg=None):
         page.wait_for_function(expression, arg=arg, timeout=15000)
@@ -28,7 +31,7 @@ def exercise(page):
     edited = snapshot()["theme"]
     assert edited != initial
     cmd(5)
-    wait("window.__speedoTestSnapshot.theme !== " + repr(edited))
+    wait("s => window.__speedoTestSnapshot.theme !== s", edited)
     reordered = snapshot()["theme"]
     cmd(3)
     wait("s => window.__speedoTestSnapshot.theme === s", edited)
@@ -72,7 +75,7 @@ def exercise(page):
     assert snapshot()["theme"] == reordered
     cmd(13)
     cmd(10, 0)
-    assert snapshot()["theme"] == reordered
+    wait("s => window.__speedoTestSnapshot.theme === s", reordered)
     cmd(13)
     cmd(10, 1)
     wait("s => window.__speedoTestSnapshot.theme === s", initial)

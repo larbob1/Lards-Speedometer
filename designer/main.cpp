@@ -131,13 +131,26 @@ extern "C" EMSCRIPTEN_KEEPALIVE void speedo_test_command(int action,int value){
     if(web_test_command)web_test_command(action,value);
 }
 EM_JS(void, speedo_test_install, (), {
-    const button = document.createElement('button');
-    button.id = 'speedo-test-command';
-    button.textContent = 'CI test command';
-    button.style.cssText = 'position:fixed;bottom:0;right:0;z-index:2147483647';
-    button.addEventListener('click', () => Module['_speedo_test_command'](
-        Number(button.dataset.action), Number(button.dataset.value)));
-    document.body.appendChild(button);
+    // Ordinary widget-signal commands do not require a browser user gesture.
+    // Keep file selection and download on dedicated trusted click targets.
+    window.__speedoTestAck = 0;
+    window.__speedoTestInvoke = (action, value) => {
+        if (action === 0 || action === 1) throw new Error("Use a real file gesture");
+        Module['_speedo_test_command'](action, value);
+        ++window.__speedoTestAck;
+    };
+    for (const action of [0, 1]) {
+        const button = document.createElement("button");
+        button.id = action === 0 ? "speedo-test-import" : "speedo-test-export";
+        button.textContent = action === 0 ? "CI import" : "CI export";
+        button.style.cssText = "position:fixed;bottom:0;z-index:2147483647;right:" + (action === 0 ? "100px" : "0");
+        button.addEventListener("click", event => {
+            event.stopPropagation();
+            Module['_speedo_test_command'](action, 0);
+            ++window.__speedoTestAck;
+        });
+        document.body.appendChild(button);
+    }
 });
 EM_JS(void, speedo_test_snapshot, (const char* theme,const char* status,int layers,int mph,int unit,int dirty), {
     window.__speedoTestSnapshot = {theme:UTF8ToString(theme),status:UTF8ToString(status),layers,mph,unit,dirty};
