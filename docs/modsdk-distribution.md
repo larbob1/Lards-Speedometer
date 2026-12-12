@@ -104,3 +104,16 @@ Run [49019476902](https://github.com/larbob1/Lards-Speedometer/actions/runs/4901
 - Minimal-input rebuilt DLL SHA-256: 9910a7306034067b51df389a4e8b852a31fcf346d9ad97e16c112a8a8d0be89c.
 
 The audit explicitly records bundle_from_extracted_mod_package=true and adapter_tests_passed=true; the separate full SDK rebuild reports the same direct imports (imgui.dll and kernel32.dll) as the original. The independent audit ZIP contains metadata only; the candidate package itself remains unavailable for independent extraction outside CI. This proves the tested technical rebuild path, not byte-identical binaries, completed legal review or a compatible actual game host. The next distribution decision is whether the reviewed source and build-input archive constitute an adequate corresponding-source offer for the proposed binary, including the generated CMake inputs and host interface. Document the determination before authorizing distribution. Do not introduce extra mandatory gates merely to repeat already successful tests.
+
+## Distribution decision: external host boundary (2026-12-12)
+
+The technical rebuild gate is satisfied by run 49019476902. The mod is an in-process DLL designed for the ModSDK host callback interface and host-supplied ImGui. The package contains neither the game nor the external loader. Those facts and the MIT notices on the build inputs are useful evidence but do not, by themselves, resolve the scope of GPLv3 Corresponding Source or whether a particular combination is a single covered work.
+
+Relevant primary guidance: [GPLv3 sections 1, 6 and 7](https://www.gnu.org/licenses/gpl-3.0.html) and [FSF FAQ on GPL plug-ins in nonfree programs](https://www.gnu.org/licenses/gpl-faq.html#GPLPluginsInNF). The FSF discusses a special linking permission as a possible solution where the plug-in and a nonfree host form a combined program. This is guidance, not a binding adjudication of this particular mod; direct access to the GNU pages failed during this review, so the GPL text was cross-checked using [GNU GCC's copy of GPLv3](https://gcc.gnu.org/onlinedocs/libstdc++/manual/appendix_gpl.html).
+
+Decision remains with the copyright holder, following qualified review of applicable rights:
+1. Retain unmodified GPL-3.0-only and establish that distributing the DLL for the specified host is compliant, including any required corresponding source.
+2. Consider a narrowly scoped GPLv3 section 7 additional permission for the independent game/loader interface, subject to authority from all relevant copyright holders and review of third-party terms. This is not permission to redistribute the game or host and would not change the GPL policy for the independent Qt designer.
+3. Until resolved, keep source development available under the existing policy and do not publish the new GPL DLL.
+
+No license text, SPDX identifier, prior release or contributor terms changed in this review. Do not treat technical rebuild success as legal approval. Do not assume that a linking exception would resolve unrelated third-party license or corresponding-source obligations. The previously released MIT copies retain their rights. The separate browser designer distribution review remains independent.
