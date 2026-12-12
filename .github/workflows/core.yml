@@ -1,0 +1,39 @@
+name: Core checks
+on:
+  push:
+    branches: [Dev, main]
+  pull_request:
+    branches: [Dev, main]
+permissions:
+  contents: read
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release
+      - run: ctest --test-dir build -C Release --output-on-failure
+  web-packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 web-designer/package_site_tests.py
+      - run: python3 web-designer/stage_distribution_notices_tests.py
+      - run: python3 tools/audit_import_library_tests.py
+      - run: python3 web-designer/verify_site_tests.py
+      - run: python3 tools/collect_mod_diagnostics_tests.py
+      - run: python3 web-designer/verify_deployment_approval_tests.py
+      - run: python3 web-designer/rebuild_recipe_tests.py
+  designer-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qt6-base-dev
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=23 -DSPEEDO_BUILD_DESIGNER=ON
+      - run: cmake --build build --config Release
+      - run: ctest --test-dir build -C Release --output-on-failure

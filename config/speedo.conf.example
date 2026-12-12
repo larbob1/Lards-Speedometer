@@ -1,0 +1,9 @@
+# Lard's Speedo configuration format v1
+version=1
+enabled=true
+unit=mph
+theme=minimal
+x_percent=95
+y_percent=85
+scale_percent=100
+opacity_percent=100

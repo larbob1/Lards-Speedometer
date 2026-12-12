@@ -2,6 +2,8 @@
 
 A free, open-source, customizable speedometer for Grand Theft Auto VI story mode, written in C++17. The mod targets Windows x64 and Proton; gameplay compatibility is still experimental.
 
+**Source status:** The `main` branch contains newer experimental development source, not a new validated binary release. The download below is the historical v0.1.0 prerelease; its compatibility, checksums and license apply to that exact package only. Stable 1.0, new binary distribution and public web deployment remain gated. See [release readiness](docs/release-readiness.md).
+
 ## Features
 
 - Four built-in designs: Digital Sport, Classic Analog, Minimal and Vice Neon.
@@ -57,13 +59,15 @@ The published ZIP's GitHub asset digest matches the verified CI candidate. The p
 
 Copy `speedo.conf.example` to `speedo.conf` inside the mod folder to configure units, scale and opacity before first launch. Edit the configuration with the game closed.
 
-To import a custom speedometer, copy its `.speedo` file into `lards-speedo/themes/`, then open F11 and select it. Use a filename such as `My-Speedometer.speedo`. No designer is required.
+To import a custom speedometer, copy its `.speedo` file into `lards-speedo/themes/`, then open F11 and select it. Use a filename such as `My-Speedometer.speedo` (letters, numbers, hyphens or underscores). No designer is required.
+
+In current development source, defaults are used when no config exists; a changed-position save or theme selection creates a config. Opening F11 or losing focus also finishes active movement and saves any changed position.
 
 ## Speedometer Designer
 
 Design your own speedometer, choose a template, customize its layers and preview how it looks at different speeds.
 
-**Web edition: not yet published.** Once available, it will run directly in your browser without installing anything or requiring the game.
+**Web edition: not yet approved for publication.** The source-built browser designer is under validation; once approved, it will run directly in your browser without installing anything or requiring the game. See [web designer documentation](web-designer/README.md).
 
 How to use a custom design:
 1. Open the designer and create or edit a speedometer.
@@ -71,11 +75,11 @@ How to use a custom design:
 3. Copy the file into the mod's `lards-speedo/themes/` folder.
 4. In the game, press F11 and select your design.
 
-Until the web edition is available, you can use the [optional desktop designer](https://github.com/larbob1/Lards-Speedometer/blob/Dev/designer/README.md) ([Windows download](https://github.com/larbob1/Lards-Speedometer/actions/runs/48918866762/artifacts/16592428409) · [Linux download](https://github.com/larbob1/Lards-Speedometer/actions/runs/48918866762/artifacts/16592497866)). These are temporary experimental CI downloads. Windows requires matching Qt 6.8.3 and VC++ runtime; Linux requires Qt 6 Widgets.
+Until the web edition is available, you can use the [optional desktop designer](designer/README.md) ([Windows download](https://github.com/larbob1/Lards-Speedometer/actions/runs/48918866762/artifacts/16592428409) · [Linux download](https://github.com/larbob1/Lards-Speedometer/actions/runs/48918866762/artifacts/16592497866)). These are temporary experimental CI downloads. Windows requires matching Qt 6.8.3 and VC++ runtime; Linux requires Qt 6 Widgets.
 
 ## Source and license
 
-Development source is available on the [Dev branch](https://github.com/larbob1/Lards-Speedometer/tree/Dev). Stable releases will follow compatibility and gameplay validation.
+The current source is available here on `main`; ongoing development continues on [Dev](https://github.com/larbob1/Lards-Speedometer/tree/Dev). See [integration notes](docs/integration.md), [compatibility and validation](docs/experimental-validation.md), and [release readiness](docs/release-readiness.md). Stable releases will follow compatibility, gameplay and distribution validation.
 
 [GPL-3.0-only License](LICENSE) · [Licensing and source](NOTICE.md)
 

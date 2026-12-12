@@ -1,0 +1,7 @@
+id = "lards-speedo"
+name = "Lard's Speedo"
+version = "0.1.0"
+api = 1
+entry = "LardsSpeedo.dll"
+games = ["1794606036"]
+enabled = false

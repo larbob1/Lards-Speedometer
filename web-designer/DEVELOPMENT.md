@@ -1,0 +1,68 @@
+# Browser designer: Qt WebAssembly port
+
+Status: GPLv3 build at 9b6c64426ba6aa9f17c38262e25ba2c295992406 passed production startup, browser editor interaction and file round-trip checks in both Chromium and Firefox (run 48941370344). Qt Base and Qt SVG source archive checksums passed (run 48941370326). Additional usability checks and distribution review remain open. No deployment.
+
+## Design
+
+Build the existing designer/main.cpp with Qt 6.12.1 and Emscripten 5.0.5, single-threaded. Reuse the exact editor model, templates, renderer, parser, serializer, undo/redo and layer controls. The mod and native designer remain separate build targets. No new theme format, JS parser, backend service, accounts or game access.
+
+Browser-specific adaptations: asynchronous file import and download, filename validation, nonblocking color and discard dialogs. A browser file input checks the 8 KiB limit before reading selected bytes; a fixed-size WASM buffer and the shared parser enforce the limit again. A beforeunload listener requests the browser's standard warning for unsaved work, subject to browser policy. The Blob/object URL export path requests a download but cannot confirm it completed; the UI does not mark it saved. All of these behaviors require browser verification.
+
+## Build
+
+Use matching host Qt 6.12.1 and wasm_singlethread Qt 6.12.1 with Emscripten 5.0.5 activated. Configure with the WASM Qt kit's explicit CMake toolchain:
+
+    cmake -S . -B build-wasm -G Ninja -DCMAKE_TOOLCHAIN_FILE="$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_PATH" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF
+    cmake --build build-wasm --target speedo_designer
+
+Serve generated HTML/JS/WASM via a local HTTP server, not file://. The compile-only CI workflow intentionally does not upload or deploy the binary until redistribution review and browser validation. Single-threaded avoids requiring cross-origin isolation headers.
+
+## Release gates
+
+- [x] WASM compilation succeeds and generated loader files are complete.
+- [x] Native designer tests passed on Windows and Linux at commit 0ce69762c134aebc6ed26642f4c1ed3785f9f961, run 48918866762.
+- [x] Browser launch in Chromium and Firefox under repository subpath.
+- [x] Browser import size preflight, invalid file rejection, export and reimport of canonical files in Chromium and Firefox.
+- [ ] Exercise native browser file-picker cancellation and reopen.
+- [ ] Exercise all layer types and templates, preview at both units, history and reorder, color picker, invalid input, unsaved-change handling and keyboard controls.
+- [ ] Verify standard browser tab closure warning and browser download behavior; document limitations.
+- [ ] Review exact Qt static-link distribution obligations (including matching corresponding source, notices and user relinking/rebuild requirements as applicable), dependency inventory and licenses. No public WASM artifact until reviewed.
+- [ ] Reconcile main's obsolete workflow-name requirement with the reviewed source-built workflow and its eventual approved site artifact. Do not rename or substitute a metadata-only artifact to bypass this gate.
+- [ ] Manually dispatch the existing gated Pages workflow on main with the reviewed Dev SHA and CI run ID. Verify deployed URL before linking from public README.
+
+The intended address is https://larbob1.github.io/Lards-Speedometer/. The experimental mod release remains independent of this milestone.
+
+## Interaction CI
+
+A separate instrumented WASM build exercises Qt widget signals and real browser file-selection/download events in Chromium and Firefox. The production build is never compiled with SPEEDO_WEB_TEST. These tests do not replace manual mouse-drag, layout, keyboard and accessibility review. Public distribution remains gated on Qt license/source review.
+
+## Production staging
+
+The package_site.py script creates a branded index.html from the Qt-generated shell, preserves the tested loader, includes only expected assets, excludes the test driver, and records provenance and SHA-256 sums. Browser startup tests run against this staged site. This is not authorization to redistribute the Qt-linked binary. The CI review artifact contains metadata, not executable web assets.
+
+See [DISTRIBUTION.md](DISTRIBUTION.md) for the release review.
+
+## Integrated candidate
+
+Run 48942607955 passed the full browser suite and integrated notice staging. Run 48942861983 passed the integrated package again but had an intermittent Firefox invalid-filename status failure. Test-only synchronous state capture and an explicit rejection check are under validation. Production code paths remain unchanged. Release is still gated.
+
+## Production acceptance handoff
+
+The source-built run 49017484682 passed the complete automated interaction suite and verified a 335-file staged site. The production WASM target is separate from the instrumented target, which must never be published. The source-built job currently retains evidence only. For manual acceptance, use a locally built production site (SPEEDO_WEB_TEST=OFF) from the exact reviewed revision; serve it through HTTP under /Lards-Speedometer/. Do not use the public Pages URL as evidence until deployment is verified.
+
+Record the exact source SHA, browser/version, OS, viewport and result. Use normal mouse and keyboard interaction rather than the instrumented test driver. Check startup, scrolling at small/large viewport, all layer types and templates, preview units, drag and property editing, color picker, keyboard shortcuts, undo/redo, invalid filename rejection, actual file download, import/cancel/reopen, dirty-state warning and round trip. Verify the source/license links and note browser warning/download limitations. Do not mark a case passed solely because the corresponding instrumented test succeeded. Review complete corresponding source and applicable dependency terms before any public WASM upload.
+
+## Staged replacement Pages deployment gate
+
+Dev now contains a proposed replacement for the older main workflow. It is dispatch-only and its jobs require main. It checks a committed approval record (deployment-approval.json), the exact Dev SHA, successful push workflow identity, exact unexpired site artifact ID and ZIP SHA-256, and the approved full site manifest SHA-256. It runs the independent production site verifier before transferring an artifact to the Pages deployment job. The approval record is deliberately false with empty identities; no candidate has been approved. The source-built workflow continues to upload metadata only. Do not change the record or upload a production artifact before completing the distribution review and the required production acceptance. Main remains unchanged until a reviewed promotion reconciles the workflows. Never substitute qt-source-rebuild-evidence for the production site.
+
+## Standalone source-built production recipe
+
+The Qt source archives can be supplied locally rather than downloaded again. Use a clean Git checkout of the exact reviewed project commit, matching Qt 6.12.1 host tools, Ninja/CMake and the activated Emscripten 5.0.5 environment. Supply a new nonexistent work directory and install prefix. The optional fourth argument to rebuild_qt.sh is a directory containing the two exact upstream Qt source archives. Each is copied and checked against the same pinned SHA-256 before extraction; omitting the argument uses the existing HTTPS download path.
+
+```sh
+bash web-designer/rebuild_qt.sh /tmp/speedo-qt-work "$QT_HOST_PATH" /tmp/speedo-qt-install /path/to/verified-qt-archives
+bash web-designer/rebuild_site.sh /tmp/speedo-qt-install "$QT_HOST_PATH" /tmp/speedo-web-build /tmp/speedo-site/Lards-Speedometer /tmp/speedo-qt-work
+```
+
+The second script uses the same production build configuration as CI, checks the Git revision and tracked changes, verifies the compiler identity, records linker commands and checks package checksums. CI now invokes the same script; the optional local archive path and new script integration await verification. This produces the preliminary site, not the final approved distribution. Complete notice staging and verification using the subsequent source-built workflow steps; do not publish preliminary assets. The installed Emscripten compiler and host tools are still external prerequisites.

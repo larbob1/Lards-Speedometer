@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "sdk": "1.6.0-beta.1",
+  "evidence_run": 49017905058,
+  "files": [
+    {
+      "path": "include/imgui/imconfig.h",
+      "bytes": 13285,
+      "sha256": "d9eebb853e534e39692f96c7521146f77017c9096c6945a5635a0737abefe48e"
+    },
+    {
+      "path": "include/imgui/imgui.h",
+      "bytes": 449381,
+      "sha256": "c4dcee70b1b8cc8eac755a6fad7d537a84ef06e739c1f68a7a92030bd2e0be18"
+    },
+    {
+      "path": "include/modsdk/modsdk.h",
+      "bytes": 19019,
+      "sha256": "ca73f33404e291937c2efbfc2f6052233e23d9492ddad10d034846262bd47688"
+    },
+    {
+      "path": "lib/imgui.lib",
+      "bytes": 442208,
+      "sha256": "1626700b31e0a80140906052e2bd96c1bb1091ed31f67fe28f781397831abfe5"
+    },
+    {
+      "path": "lib/cmake/modsdk/modsdk-deploy.cmake",
+      "bytes": 689,
+      "sha256": "92612c6fc14071ed3e1de82dab210d2fb36817132e33736537f7cef2709367a6"
+    },
+    {
+      "path": "lib/cmake/modsdk/modsdk-mod.cmake",
+      "bytes": 8342,
+      "sha256": "d6fafaa519e2337f3001120fa3102969e4f354ce725d92a91c91ce8fed4514ce"
+    },
+    {
+      "path": "lib/cmake/modsdk/modsdkConfig.cmake",
+      "bytes": 1453,
+      "sha256": "9ca8d951a4f26d3900d128d4cab1dc2df2f80e0a912a164fadf16a556b2d009b"
+    },
+    {
+      "path": "lib/cmake/modsdk/modsdkConfigVersion.cmake",
+      "bytes": 2357,
+      "sha256": "8dfb40b65d0b2f1b829ed4e6d1125479269a6680527ebcd49d781708a35ab9b5"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1075,
+      "sha256": "7bbc80e122e42b1497893e113319230182a9e45b4b6a01fa295bfab22bf07a72"
+    },
+    {
+      "path": "THIRD_PARTY.md",
+      "bytes": 1461,
+      "sha256": "033f6d8de387b7895e615dca33b1144704490439095d0c10d06600339b9e3ec2"
+    },
+    {
+      "path": "ragetools-LICENSE.txt",
+      "bytes": 1101,
+      "sha256": "fb9d8a763d8bd55fc5e9f9b0e79298edc7b62f0f3438928eb113ad70370ed6fa"
+    },
+    {
+      "path": "include/imgui/LICENSE.txt",
+      "bytes": 1104,
+      "sha256": "f20418b409e53c8c9f4e90917ff395554a60320d4dfbf833da89b339cad8628a"
+    }
+  ]
+}

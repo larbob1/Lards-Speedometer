@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       source_commit:
-        description: Exact reviewed Dev commit (40 hex characters)
+        description: Exact reviewed Dev commit
         required: true
         type: string
       ci_run_id:
-        description: Successful Web designer checks run ID for that commit
+        description: Exact approved source-built workflow run ID
         required: true
         type: string
 permissions: {}
@@ -18,12 +18,15 @@ jobs:
   prepare:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: read
     steps:
-      - name: Verify reviewed source and CI identity
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify committed approval and exact successful CI artifact
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_COMMIT: ${{ inputs.source_commit }}
@@ -32,27 +35,18 @@ jobs:
           set -euo pipefail
           [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
           [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]]
+          jq -e '.schema == 1 and .approved == true' web-designer/deployment-approval.json
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" > run.json
-          jq -e --arg sha "$SOURCE_COMMIT" --arg repo "$GITHUB_REPOSITORY" '
-            .head_sha == $sha and
-            .head_branch == "Dev" and
-            .head_repository.full_name == $repo and
-            .event == "push" and
-            .status == "completed" and
-            .conclusion == "success" and
-            .name == "Web designer checks" and
-            (.path | split("@")[0]) == ".github/workflows/web-designer.yml"
-          ' run.json
-          gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name speedo-web-designer-site --dir site
-      - name: Check deployment artifact
-        run: |
-          set -euo pipefail
-          test -s site/index.html
-          test -z "$(find site -type l -print -quit)"
-          test -z "$(find site -type f -links +1 -print -quit)"
-          test -z "$(find site -name .git -print -quit)"
-          test -n "$(find site -type f -name '*.wasm' -size +0c -print -quit)"
-      - name: Upload checked Pages files
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/artifacts?per_page=100" > artifacts.json
+          jq -e '.total_count <= 100' artifacts.json
+          python3 web-designer/verify_deployment_approval.py web-designer/deployment-approval.json run.json artifacts.json "$GITHUB_REPOSITORY" "$SOURCE_COMMIT" "$CI_RUN_ID" > verified.json
+          artifact_id=$(jq -r .artifact_id verified.json)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > candidate.zip
+          printf '%s  candidate.zip\n' "$(jq -r .artifact_sha256 verified.json)" | sha256sum -c -
+          python3 -m zipfile -e candidate.zip site
+          printf '%s  site/SHA256SUMS.txt\n' "$(jq -r .manifest_sha256 verified.json)" | sha256sum -c -
+          python3 web-designer/verify_site.py site "$SOURCE_COMMIT"
+      - name: Upload only verified Pages files
         uses: actions/upload-pages-artifact@v3
         with:
           path: site

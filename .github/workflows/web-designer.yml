@@ -1,0 +1,142 @@
+name: Web designer port checks
+on:
+  push:
+    branches: [Dev]
+    paths:
+      - 'designer/**'
+      - 'include/lards_speedo/**'
+      - 'web-designer/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/web-designer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: web-designer-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test site packaging fail-closed behavior
+        run: python3 web-designer/package_site_tests.py
+      - name: Install single-threaded Qt WASM
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.1'
+          target: wasm
+          arch: wasm_singlethread
+          cache: false
+      - name: Install matching Emscripten
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch 5.0.5 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 5.0.5
+          "$RUNNER_TEMP/emsdk/emsdk" activate 5.0.5
+      - name: Build the existing Qt designer
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcc --version
+          test -f "$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake"
+          cmake -S . -B build-wasm -G Ninja -DCMAKE_TOOLCHAIN_FILE="$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_PATH" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF -DSPEEDO_WEB_TEST=OFF
+          cmake --build build-wasm --parallel 2 --target speedo_designer
+      - name: Inspect generated browser build
+        run: |
+          set -euo pipefail
+          find build-wasm -maxdepth 2 -type f -printf '%p %s bytes\n'
+          test -s build-wasm/speedo_designer.wasm
+          test -s build-wasm/speedo_designer.js
+          test -s build-wasm/speedo_designer.html
+          test -s build-wasm/qtloader.js
+          echo "Compile-only candidate; redistribution and browser release gates remain open."
+      - name: Install browser test dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-venv
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/browser-tests"
+          "$RUNNER_TEMP/browser-tests/bin/pip" install playwright==1.51.0
+          "$RUNNER_TEMP/browser-tests/bin/playwright" install --with-deps chromium firefox
+      - name: Smoke test Qt in both browsers under project path
+        run: |
+          set -euo pipefail
+          python3 web-designer/package_site.py build-wasm browser-site/Lards-Speedometer "$GITHUB_SHA"
+          (cd browser-site/Lards-Speedometer && sha256sum -c SHA256SUMS.txt)
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory browser-site > server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          "$RUNNER_TEMP/browser-tests/bin/python" web-designer/browser_smoke.py
+      - name: Collect exact Qt distribution review evidence (metadata only)
+        run: |
+          set -euo pipefail
+          mkdir -p distribution-review
+          find "$QT_ROOT_DIR/lib" "$QT_ROOT_DIR/plugins" -type f -name '*.a' -printf '%P\n' | sort > distribution-review/available-static-archives.txt
+          ninja -C build-wasm -t commands speedo_designer > distribution-review/build-commands.txt
+          python3 - <<'PY'
+          import pathlib, re
+          path = pathlib.Path("distribution-review")
+          commands = (path / "build-commands.txt").read_text()
+          archives = sorted(set(re.findall(r'[^\s"\x27]+\.a(?=\s|$|"|\x27)', commands)))
+          (path / "link-command-archives.txt").write_text("\n".join(archives) + "\n")
+          print("Archive references in generated build commands (not proof every member is linked):")
+          print("\n".join(archives))
+          PY
+          find "$QT_ROOT_DIR" -type f \( -iname '*.spdx' -o -iname '*.spdx.json' -o -iname '*license*' -o -iname '*attribution*' \) -printf '%P\n' | sort > distribution-review/installed-notice-inventory.txt
+          if test -d "$QT_ROOT_DIR/sbom"; then
+            cp -r "$QT_ROOT_DIR/sbom" distribution-review/qt-sbom
+          fi
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcc --version > distribution-review/emscripten-version.txt
+          git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD > distribution-review/emsdk-commit.txt
+          cp "$RUNNER_TEMP/emsdk/emscripten-releases-tags.json" distribution-review/
+          for f in LICENSE LICENSE.TXT LICENSE.txt; do
+            if test -f "$EMSDK/upstream/emscripten/$f"; then cp "$EMSDK/upstream/emscripten/$f" "distribution-review/emscripten-$f"; fi
+          done
+          find "$EMSDK/upstream/emscripten" -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \) -printf '%P\n' | sort > distribution-review/emscripten-notice-paths.txt
+          cp browser-site/Lards-Speedometer/BUILD.txt browser-site/Lards-Speedometer/SHA256SUMS.txt distribution-review/
+          du -ah browser-site/Lards-Speedometer > distribution-review/site-sizes.txt
+          echo 'Review evidence only. No distributable binary is uploaded.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-designer-distribution-review
+          path: distribution-review/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Stage dependency notices from verified source archives
+        run: |
+          set -euo pipefail
+          for spec in 'qtbase cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53' 'qtsvg 6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1'; do
+            read -r module hash <<< "$spec"
+            name="$module-everywhere-src-6.12.1.tar.xz"
+            curl --fail --location --retry 3 --proto '=https' --output "$RUNNER_TEMP/$name" "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/$name"
+            echo "$hash  $RUNNER_TEMP/$name" | sha256sum -c -
+          done
+          python3 web-designer/collect_qt_notices.py candidate-notices "$RUNNER_TEMP/qtbase-everywhere-src-6.12.1.tar.xz" "$RUNNER_TEMP/qtsvg-everywhere-src-6.12.1.tar.xz"
+          python3 web-designer/stage_distribution_notices.py browser-site/Lards-Speedometer candidate-notices distribution-review "$RUNNER_TEMP/emsdk" "$GITHUB_SHA"
+          (cd browser-site/Lards-Speedometer && sha256sum -c SHA256SUMS.txt)
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory browser-site > notice-site.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          "$RUNNER_TEMP/browser-tests/bin/python" web-designer/browser_smoke.py
+          curl --fail --silent http://127.0.0.1:8765/Lards-Speedometer/licenses/index.html >/dev/null
+          echo "Candidate notices staged and checked. No binary is uploaded."
+      - name: Build separate instrumented browser test target
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cmake -S . -B build-web-test -G Ninja -DCMAKE_TOOLCHAIN_FILE="$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_PATH" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF -DSPEEDO_WEB_TEST=ON
+          cmake --build build-web-test --parallel 2 --target speedo_designer
+          mkdir -p browser-test-site/Lards-Speedometer
+          cp build-web-test/speedo_designer.{html,js,wasm} build-web-test/qtloader.js browser-test-site/Lards-Speedometer/
+          cp build-web-test/speedo_designer.html browser-test-site/Lards-Speedometer/index.html
+          for file in qtlogo.svg speedo_designer.data; do
+            if test -f "build-web-test/$file"; then cp "build-web-test/$file" browser-test-site/Lards-Speedometer/; fi
+          done
+      - name: Test actual browser import and download and Qt editor signals
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory browser-test-site > browser-test-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          "$RUNNER_TEMP/browser-tests/bin/python" web-designer/browser_interaction.py

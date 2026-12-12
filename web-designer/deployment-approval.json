@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "approved": false,
+  "source_commit": null,
+  "ci_run_id": null,
+  "artifact_id": null,
+  "artifact_sha256": null,
+  "manifest_sha256": null
+}

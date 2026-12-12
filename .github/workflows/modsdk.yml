@@ -1,0 +1,534 @@
+name: Experimental ModSDK build
+on:
+  workflow_dispatch:
+  push:
+    branches: [Dev]
+    paths:
+      - 'src/modsdk_entry.cpp'
+      - 'tools/audit_import_library.py'
+      - 'tools/rebuild_mod.ps1'
+      - 'tools/modsdk-build-inputs.json'
+      - 'tests/modsdk_adapter_tests.cpp'
+      - 'include/lards_speedo/**'
+      - 'mod.toml'
+      - 'config/speedo.conf.example'
+      - 'themes/custom-bar.speedo'
+      - 'docs/experimental-validation.md'
+      - 'docs/modsdk-distribution.md'
+      - 'LICENSE'
+      - 'CMakeLists.txt'
+      - '.github/workflows/modsdk.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned SDK archive
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'modsdk-sdk.zip'
+          $url = 'https://git.gtahub.st/jack/mod-sdk/releases/download/v1.6.0-beta.1/modsdk-1.6.0-sdk.zip'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actual = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          if ($actual -ne '092d563f89aca1d01b6f97cc59331467a46e577962ac125edb9b5777c2748d4a') {
+            throw 'SDK checksum mismatch'
+          }
+          $sdk = Join-Path $env:RUNNER_TEMP 'modsdk-sdk'
+          Expand-Archive -Path $archive -DestinationPath $sdk
+          $package = Get-ChildItem -Path $sdk -Recurse -File | Where-Object { $_.Name -ieq 'modsdkConfig.cmake' -or $_.Name -ieq 'modsdk-config.cmake' } | Select-Object -First 1
+          if (!$package) { throw 'SDK CMake package not found' }
+          "SPEEDO_SDK_CMAKE_DIR=$($package.DirectoryName)" >> $env:GITHUB_ENV
+          $header = Get-ChildItem $sdk -Recurse -File -Filter 'modsdk.h' | Where-Object { $_.Directory.Name -eq 'modsdk' } | Select-Object -First 1
+          if (!$header) { throw 'SDK ABI header missing' }
+          "SPEEDO_SDK_INCLUDE_DIR=$($header.Directory.Parent.FullName)" >> $env:GITHUB_ENV
+          Write-Host 'Pinned SDK header SHA256:'
+          Get-FileHash $header.FullName -Algorithm SHA256
+      - name: Record pinned SDK distribution evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'modsdk-sdk')).Path
+          $archive = Join-Path $env:RUNNER_TEMP 'modsdk-sdk.zip'
+          New-Item -ItemType Directory -Force audit | Out-Null
+          $inventory = @(Get-ChildItem $sdk -Recurse -File -Force | ForEach-Object {
+            [pscustomobject]@{
+              path = [IO.Path]::GetRelativePath($sdk, $_.FullName).Replace('\','/')
+              bytes = $_.Length
+              sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+          } | Sort-Object path)
+          if ($inventory.Count -eq 0) { throw 'Empty SDK inventory' }
+          $notices = @($inventory | Where-Object {
+            $_.path -match '(?i)(^|/)([^/]*(license|copying|notice|copyright|third[._ -]party)[^/]*)($|/)'
+          })
+          # Preserve only the four notice files observed in the verified SDK;
+          # do not include SDK headers, libraries, or other archive contents.
+          $requiredNotices = @(
+            'modsdk-1.6.0-sdk/LICENSE',
+            'modsdk-1.6.0-sdk/THIRD_PARTY.md',
+            'modsdk-1.6.0-sdk/ragetools-LICENSE.txt',
+            'modsdk-1.6.0-sdk/include/imgui/LICENSE.txt'
+          )
+          foreach ($relative in $requiredNotices) {
+            $entry = @($notices | Where-Object { $_.path -ceq $relative })
+            if ($entry.Count -ne 1) { throw "Missing or ambiguous SDK notice: $relative" }
+            $source = Join-Path $sdk $relative
+            $destination = Join-Path 'audit/sdk-notices' $relative
+            New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
+            Copy-Item -LiteralPath $source -Destination $destination
+            if ((Get-FileHash $destination -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry[0].sha256) {
+              throw "SDK notice copy hash mismatch: $relative"
+            }
+          }
+          $evidence = [ordered]@{
+            project_commit = $env:GITHUB_SHA
+            sdk_version = '1.6.0-beta.1'
+            sdk_archive_sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            files = $inventory
+            notice_candidates = $notices
+            retained_notices = $requiredNotices
+          }
+          $evidence | ConvertTo-Json -Depth 6 | Set-Content audit/sdk-distribution-inventory.json -Encoding utf8
+          Write-Host "Inventoried $($inventory.Count) SDK files and $($notices.Count) notice candidates; review remains required."
+      - name: Compare SDK inputs with exact publisher source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $revision = 'b997e06821f660d91ff084d827a245d3ff8ff99f'
+          $checkout = Join-Path $env:RUNNER_TEMP 'modsdk-source'
+          $sdk = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk')).Path
+          git init --quiet $checkout
+          if ($LASTEXITCODE -ne 0) { throw 'Source repository initialization failed' }
+          git -C $checkout config core.autocrlf false
+          git -C $checkout fetch --depth 1 'https://git.gtahub.st/jack/mod-sdk.git' $revision
+          if ($LASTEXITCODE -ne 0) { throw 'Exact SDK source fetch failed' }
+          git -C $checkout checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0 -or (git -C $checkout rev-parse HEAD) -ne $revision) { throw 'Unexpected SDK source revision' }
+          $map = [ordered]@{
+            'include/modsdk/modsdk.h' = 'include/modsdk/modsdk.h'
+            'lib/cmake/modsdk/modsdk-mod.cmake' = 'cmake/modsdk-mod.cmake'
+            'lib/cmake/modsdk/modsdk-deploy.cmake' = 'cmake/modsdk-deploy.cmake'
+            'LICENSE' = 'LICENSE'
+          }
+          $results = @(foreach ($entry in $map.GetEnumerator()) {
+            $packed = Join-Path $sdk $entry.Key
+            $source = Join-Path $checkout $entry.Value
+            if (!(Test-Path -LiteralPath $packed -PathType Leaf) -or !(Test-Path -LiteralPath $source -PathType Leaf)) {
+              throw "Missing SDK source correspondence input: $($entry.Key)"
+            }
+            $packedHash = (Get-FileHash -LiteralPath $packed -Algorithm SHA256).Hash.ToLowerInvariant()
+            $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+            [pscustomobject]@{ sdk_path = $entry.Key; source_path = $entry.Value; sdk_sha256 = $packedHash; source_sha256 = $sourceHash; match = ($packedHash -ceq $sourceHash) }
+          })
+          [ordered]@{ revision = $revision; compared = $results } | ConvertTo-Json -Depth 5 | Set-Content audit/sdk-source-correspondence.json -Encoding utf8
+          if (@($results | Where-Object { !$_.match }).Count -ne 0) {
+            throw 'SDK source correspondence differs; inspect exact hashes before distribution'
+          }
+          Write-Host 'Four pinned SDK files match publisher source; remaining generated inputs and link review still required.'
+      - name: Record generated SDK CMake package provenance
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $checkout = Join-Path $env:RUNNER_TEMP 'modsdk-source'
+          $sdk = Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk'
+          $tracked = @(git -C $checkout ls-files)
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inventory exact SDK source tree' }
+          $candidates = @($tracked | Where-Object { $_ -match '(?i)(^|/)(CMakeLists\.txt|[^/]*\.cmake(?:\.in)?|[^/]*config[^/]*\.in)$' })
+          $evidence = @(foreach ($name in $candidates) {
+            $source = Join-Path $checkout $name
+            if (!(Test-Path -LiteralPath $source -PathType Leaf)) { continue }
+            $matches = @(Select-String -LiteralPath $source -Pattern 'configure_package_config_file','write_basic_package_version_file','modsdkConfig','modsdk-config','PACKAGE_INIT' -SimpleMatch)
+            if ($matches.Count -gt 0) {
+              [pscustomobject]@{
+                path = $name
+                sha256 = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+                matches = @($matches | ForEach-Object {
+                  [pscustomobject]@{line = $_.LineNumber; marker = $_.Pattern}
+                })
+              }
+            }
+          })
+          $generated = @(foreach ($name in 'modsdkConfig.cmake','modsdkConfigVersion.cmake') {
+            $file = Join-Path $sdk "lib/cmake/modsdk/$name"
+            [pscustomobject]@{
+              path = "lib/cmake/modsdk/$name"
+              sha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+              bytes = (Get-Item -LiteralPath $file).Length
+            }
+          })
+          [ordered]@{
+            sdk_revision = (git -C $checkout rev-parse HEAD)
+            project_commit = $env:GITHUB_SHA
+            source_candidates = $evidence
+            generated_files = $generated
+            status = 'generation source discovery; exact regeneration not yet verified'
+          } | ConvertTo-Json -Depth 7 | Set-Content audit/sdk-generated-cmake-provenance.json -Encoding utf8
+          Write-Host "Found $($evidence.Count) source files with CMake package generation markers."
+          if ($evidence.Count -eq 0) { Write-Warning 'Generation source still needs review' }
+      - name: Configure DLL only
+        shell: pwsh
+        run: cmake -S . -B build -A x64 -DSPEEDO_BUILD_MOD=ON -DSPEEDO_BUILD_DESIGNER=OFF -DBUILD_TESTING=OFF "-Dmodsdk_DIR=$env:SPEEDO_SDK_CMAKE_DIR" "-DSPEEDO_MODSDK_INCLUDE_DIR=$env:SPEEDO_SDK_INCLUDE_DIR"
+      - name: Build DLL
+        run: cmake --build build --config Release --target lards_speedo
+      - name: Record actual SDK compile and link inputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk')).Path
+          $logs = @(Get-ChildItem build -Recurse -File -Filter '*.tlog' | Where-Object {
+            $_.DirectoryName -match '(?i)lards_speedo\.tlog$' -and $_.Name -match '(?i)^(CL|link)\.read\.[0-9]+\.tlog$'
+          })
+          if (!($logs | Where-Object Name -Match '^CL\.') -or !($logs | Where-Object Name -Match '^link\.')) {
+            throw 'Expected MSBuild compiler and linker read logs not found'
+          }
+          $inputs = @(foreach ($log in $logs) {
+            foreach ($line in (Get-Content -LiteralPath $log.FullName)) {
+              $entry = $line.Trim()
+              if (!$entry.StartsWith("$sdk\", [StringComparison]::OrdinalIgnoreCase)) { continue }
+              $relative = [IO.Path]::GetRelativePath($sdk, $entry).Replace('\','/')
+              if ($relative.StartsWith('../') -or !(Test-Path -LiteralPath $entry -PathType Leaf)) { throw "Invalid SDK input path: $relative" }
+              [pscustomobject]@{ kind = $log.Name.Split('.')[0].ToLowerInvariant(); path = $relative.ToLowerInvariant(); sha256 = (Get-FileHash -LiteralPath $entry -Algorithm SHA256).Hash.ToLowerInvariant() }
+            }
+          })
+          $inputs = @($inputs | Sort-Object kind,path -Unique)
+          if (!($inputs | Where-Object { $_.kind -eq 'cl' -and $_.path -eq 'include/modsdk/modsdk.h' }) -or
+              !($inputs | Where-Object { $_.kind -eq 'link' -and $_.path -eq 'lib/imgui.lib' })) {
+            throw 'Expected SDK ABI header and ImGui import library absent from tracked inputs'
+          }
+          [ordered]@{ project_commit = $env:GITHUB_SHA; sdk_inputs = $inputs } |
+            ConvertTo-Json -Depth 5 | Set-Content audit/sdk-actual-build-inputs.json -Encoding utf8
+          Write-Host "Recorded $($inputs.Count) actual SDK compiler/linker inputs."
+      - name: Compare pinned ImGui headers with upstream
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $revision = '1ddd7ee13d12cf2663ca175141e38398fab39711'
+          $checkout = Join-Path $env:RUNNER_TEMP 'imgui-source'
+          $sdk = Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk/include/imgui'
+          git init --quiet $checkout
+          if ($LASTEXITCODE -ne 0) { throw 'ImGui repository initialization failed' }
+          git -C $checkout config core.autocrlf false
+          git -C $checkout fetch --depth 1 https://github.com/ocornut/imgui.git $revision
+          if ($LASTEXITCODE -ne 0) { throw 'Exact ImGui source fetch failed' }
+          git -C $checkout checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0 -or (git -C $checkout rev-parse HEAD) -ne $revision) { throw 'Unexpected ImGui source revision' }
+          $results = @(foreach ($name in @('imgui.h','imconfig.h','LICENSE.txt')) {
+            $packedHash = (Get-FileHash -LiteralPath (Join-Path $sdk $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            $sourceHash = (Get-FileHash -LiteralPath (Join-Path $checkout $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            [pscustomobject]@{ path = $name; sdk_sha256 = $packedHash; source_sha256 = $sourceHash; match = ($packedHash -ceq $sourceHash) }
+          })
+          [ordered]@{ revision = $revision; compared = $results } |
+            ConvertTo-Json -Depth 5 | Set-Content audit/imgui-source-correspondence.json -Encoding utf8
+          # The SDK may intentionally configure its ImGui headers differently.
+          # Preserve any mismatch as evidence; distribution remains blocked.
+          if (@($results | Where-Object { !$_.match }).Count) { Write-Warning 'ImGui source differs; exact SDK modifications need review' }
+      - name: Enforce reviewed SDK input inventory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = Get-Content audit/sdk-actual-build-inputs.json -Raw | ConvertFrom-Json
+          $sdkSource = Get-Content audit/sdk-source-correspondence.json -Raw | ConvertFrom-Json
+          $imguiSource = Get-Content audit/imgui-source-correspondence.json -Raw | ConvertFrom-Json
+          $inventory = Get-Content audit/sdk-distribution-inventory.json -Raw | ConvertFrom-Json
+          $expected = [ordered]@{
+            'cl:include/imgui/imconfig.h' = 'd9eebb853e534e39692f96c7521146f77017c9096c6945a5635a0737abefe48e'
+            'cl:include/imgui/imgui.h' = 'c4dcee70b1b8cc8eac755a6fad7d537a84ef06e739c1f68a7a92030bd2e0be18'
+            'cl:include/modsdk/modsdk.h' = 'ca73f33404e291937c2efbfc2f6052233e23d9492ddad10d034846262bd47688'
+            'link:lib/imgui.lib' = '1626700b31e0a80140906052e2bd96c1bb1091ed31f67fe28f781397831abfe5'
+          }
+          if ($actual.project_commit -cne $env:GITHUB_SHA -or $inventory.project_commit -cne $env:GITHUB_SHA) { throw 'Audit belongs to a different project revision' }
+          if ($actual.sdk_inputs.Count -ne $expected.Count) { throw 'SDK input count changed; review required' }
+          $seen = @()
+          foreach ($inputFile in $actual.sdk_inputs) {
+            $key = "$($inputFile.kind):$($inputFile.path)"
+            if ($key -cnotin @($expected.Keys) -or $key -cin $seen -or $inputFile.sha256 -cne $expected[$key]) {
+              throw "Unreviewed SDK input: $key"
+            }
+            $seen += $key
+            $entry = @($inventory.files | Where-Object { $_.path -ieq "modsdk-1.6.0-sdk/$($inputFile.path)" })
+            if ($entry.Count -ne 1 -or $entry[0].sha256 -cne $inputFile.sha256) { throw "SDK inventory discrepancy: $key" }
+          }
+          if ($sdkSource.compared.Count -ne 4 -or $imguiSource.compared.Count -ne 3 -or
+              @($sdkSource.compared + $imguiSource.compared | Where-Object {
+                !$_.match -or $_.sdk_sha256 -cne $_.source_sha256
+              }).Count -ne 0) { throw 'Source correspondence review required' }
+          foreach ($inputFile in $actual.sdk_inputs | Where-Object kind -EQ 'cl') {
+            if ($inputFile.path -ceq 'include/modsdk/modsdk.h') {
+              $match = @($sdkSource.compared | Where-Object sdk_path -CEQ $inputFile.path)
+            } else {
+              $name = [IO.Path]::GetFileName($inputFile.path)
+              $match = @($imguiSource.compared | Where-Object path -CEQ $name)
+            }
+            if ($match.Count -ne 1 -or $match[0].source_sha256 -cne $inputFile.sha256) {
+              throw "Compiled header differs from upstream: $($inputFile.path)"
+            }
+          }
+          Write-Host 'All four tracked SDK inputs match reviewed hashes; compiled headers match pinned upstream sources.'
+      - name: Inspect pinned ImGui import library structure
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk'
+          python tools/audit_import_library.py "$sdk/lib/imgui.lib" audit/imgui-import-library.json
+          if ($LASTEXITCODE -ne 0) { throw 'Import library structure review failed' }
+          $review = Get-Content audit/imgui-import-library.json -Raw | ConvertFrom-Json
+          if ($review.sha256 -cne '1626700b31e0a80140906052e2bd96c1bb1091ed31f67fe28f781397831abfe5' -or
+              $review.import_count -ne 1286 -or $review.ordinary_objects -ne 3 -or
+              @($review.executable_sections).Count -ne 0 -or @($review.import_dlls).Count -ne 1 -or
+              $review.import_dlls[0] -cne 'imgui.dll') {
+            throw 'Import library structure differs from reviewed baseline'
+          }
+          $descriptors = [ordered]@{
+            '01468b5b5b94163e0ee9099b58436013de10e2590abcff37c06f424fedd09dcb' = @('.debug$S','.idata$2','.idata$6')
+            '18d1d3c0d9cb5e3722a8fe4be53da7df367b503ef29c781b9a6d6bd3f64a9bae' = @('.debug$S','.idata$3')
+            'a33fdadc57030c47eaa7e954e566c5d86a61034d84267e065a638d29805f1859' = @('.debug$S','.idata$5','.idata$4')
+          }
+          $seen = @()
+          foreach ($member in $review.members | Where-Object kind -CEQ 'coff-object') {
+            if ($member.sha256 -cnotin @($descriptors.Keys) -or $member.sha256 -cin $seen) {
+              throw 'Unexpected ordinary COFF member'
+            }
+            $seen += $member.sha256
+            if (($member.sections.name -join ',') -cne ($descriptors[$member.sha256] -join ',')) {
+              throw 'Unexpected COFF descriptor sections'
+            }
+          }
+          if ($seen.Count -ne $descriptors.Count) { throw 'Missing import descriptors' }
+          Write-Host 'Reviewed import descriptors and 1286 import records verified; no executable sections.'
+      - name: Run pinned SDK synthetic adapter tests
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --target speedo_modsdk_adapter_tests
+          if ($LASTEXITCODE -ne 0) { throw 'SDK adapter test compilation failed' }
+          & ./build/Release/speedo_modsdk_adapter_tests.exe
+          if ($LASTEXITCODE -ne 0) { throw "SDK adapter test failed: $LASTEXITCODE" }
+      - name: Check experimental output
+        shell: pwsh
+        run: |
+          $dll = Get-Item 'build/out/mods/lards-speedo/LardsSpeedo.dll' -ErrorAction Stop
+          Write-Host "Built $($dll.FullName)"
+          Get-FileHash -Algorithm SHA256 $dll.FullName
+      - name: Audit DLL architecture, imports and exports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = (Resolve-Path 'build/out/mods/lards-speedo/LardsSpeedo.dll').Path
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'MSVC toolchain not found' }
+          $dumpbin = Get-ChildItem "$vs/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe" -File | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$dumpbin) { throw 'dumpbin not found' }
+          $headers = & $dumpbin.FullName /headers $dll | Out-String
+          if ($LASTEXITCODE -ne 0 -or $headers -notmatch '(?im)^\s*8664\s+machine\s*\(x64\)' -or $headers -notmatch '(?im)^\s+DLL\s*$') { throw 'Expected x64 PE DLL' }
+          $exports = & $dumpbin.FullName /exports $dll | Out-String
+          if ($LASTEXITCODE -ne 0 -or $exports -notmatch '\bmodsdk_mod_load\b') { throw 'Missing expected mod entry point' }
+          $symbols = & $dumpbin.FullName /imports $dll | Out-String
+          if ($LASTEXITCODE -ne 0) { throw 'Import symbol inspection failed' }
+          $imports = & $dumpbin.FullName /dependents $dll | Out-String
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency inspection failed' }
+          if ($imports -match '(?i)\b(?:Qt[56][\w.-]*|speedo_designer|ModLard)\.dll\b') { throw 'Unexpected designer or mod manager dependency' }
+          Write-Host $imports
+          Write-Host $exports
+          New-Item -ItemType Directory -Force audit | Out-Null
+          $headers | Set-Content audit/PE-headers.txt
+          $imports | Set-Content audit/PE-dependencies.txt
+          $exports | Set-Content audit/PE-exports.txt
+          $symbols | Set-Content audit/PE-import-symbols.txt
+      - name: Prepare reviewed SDK build-input bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk'
+          $workspace = Join-Path $env:RUNNER_TEMP 'speedo-minimal-dependencies'
+          $stage = Join-Path $workspace 'stage/modsdk-build-inputs'
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          $allow = @(
+            'include/imgui/imconfig.h','include/imgui/imgui.h','include/modsdk/modsdk.h',
+            'lib/imgui.lib','lib/cmake/modsdk/modsdk-deploy.cmake','lib/cmake/modsdk/modsdk-mod.cmake',
+            'lib/cmake/modsdk/modsdkConfig.cmake','lib/cmake/modsdk/modsdkConfigVersion.cmake',
+            'LICENSE','THIRD_PARTY.md','ragetools-LICENSE.txt','include/imgui/LICENSE.txt'
+          )
+          $inventory = Get-Content audit/sdk-distribution-inventory.json -Raw | ConvertFrom-Json
+          $manifest = @(foreach ($name in $allow) {
+            $entry = @($inventory.files | Where-Object path -CEQ "modsdk-1.6.0-sdk/$name")
+            if ($entry.Count -ne 1) { throw "Missing reviewed dependency: $name" }
+            $destination = Join-Path $stage $name
+            New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $sdk $name) -Destination $destination
+            $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -cne $entry[0].sha256) { throw "Dependency hash mismatch: $name" }
+            [pscustomobject]@{path=$name; sha256=$hash; bytes=(Get-Item $destination).Length}
+          })
+          $archive = Join-Path $workspace 'modsdk-build-inputs.zip'
+          Compress-Archive -Path $stage -DestinationPath $archive
+          $extract = Join-Path $workspace 'extracted'
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract
+          $minimal = Join-Path $extract 'modsdk-build-inputs'
+          $actual = @(Get-ChildItem $minimal -File -Recurse -Force | ForEach-Object {
+            [IO.Path]::GetRelativePath($minimal, $_.FullName).Replace('\','/')
+          })
+          if ($actual.Count -ne $allow.Count -or (Compare-Object $allow $actual -CaseSensitive)) {
+            throw 'Minimal bundle contains unexpected files'
+          }
+          foreach ($entry in $manifest) {
+            if ((Get-FileHash -LiteralPath (Join-Path $minimal $entry.path) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256) {
+              throw 'Extracted dependency checksum mismatch'
+            }
+          }
+      - name: Stage experimental package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = 'dist/lards-speedo'
+          New-Item -ItemType Directory -Force "$stage/themes" | Out-Null
+          Copy-Item 'build/out/mods/lards-speedo/LardsSpeedo.dll' "$stage/LardsSpeedo.dll"
+          Copy-Item 'mod.toml' "$stage/mod.toml"
+          Copy-Item 'config/speedo.conf.example' "$stage/speedo.conf.example"
+          Copy-Item 'themes/custom-bar.speedo' "$stage/themes/custom-bar.speedo"
+          Copy-Item 'LICENSE' "$stage/LICENSE"
+          Copy-Item 'LICENSE-MIT-legacy.txt' "$stage/LICENSE-MIT-legacy.txt"
+          Copy-Item 'NOTICE.md' "$stage/NOTICE.md"
+          $noticeRoot = 'audit/sdk-notices/modsdk-1.6.0-sdk'
+          $noticeDest = "$stage/licenses/modsdk"
+          New-Item -ItemType Directory -Force "$noticeDest/imgui" | Out-Null
+          foreach ($name in @('LICENSE','THIRD_PARTY.md','ragetools-LICENSE.txt')) {
+            Copy-Item -LiteralPath "$noticeRoot/$name" -Destination "$noticeDest/$name"
+          }
+          Copy-Item -LiteralPath "$noticeRoot/include/imgui/LICENSE.txt" -Destination "$noticeDest/imgui/LICENSE.txt"
+          Copy-Item -LiteralPath 'docs/modsdk-distribution.md' -Destination "$stage/licenses/SDK-SOURCE.md"
+          git archive --format=tar.gz --prefix=Lards-Speedometer-source/ -o "$stage/PROJECT-SOURCE.tar.gz" $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Source archive failed' }
+          Copy-Item -LiteralPath (Join-Path $env:RUNNER_TEMP 'speedo-minimal-dependencies/modsdk-build-inputs.zip') -Destination "$stage/SDK-BUILD-INPUTS.zip"
+          Copy-Item 'docs/experimental-validation.md' "$stage/EXPERIMENTAL.md"
+          "Source commit: $env:GITHUB_SHA" | Set-Content "$stage/BUILD.txt"
+          "SDK: ModSDK 1.6.0-beta.1; Windows x64; experimental; disabled by default" | Add-Content "$stage/BUILD.txt"
+          $files = @(Get-ChildItem $stage -File -Recurse | Sort-Object FullName)
+          if ($files.Count -ne 16) { throw 'Unexpected package contents' }
+          $root = (Resolve-Path $stage).Path
+          $hashes = foreach ($file in $files) {
+            $rel = [IO.Path]::GetRelativePath($root, $file.FullName).Replace('\','/')
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $rel"
+          }
+          $hashes | Set-Content "$stage/SHA256SUMS.txt" -Encoding ascii
+          Compress-Archive -Path $stage -DestinationPath 'dist/LardsSpeedo-experimental-win64.zip'
+          Get-FileHash 'dist/LardsSpeedo-experimental-win64.zip' -Algorithm SHA256
+      - name: Verify packaged archive round trip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $verify = Join-Path $env:RUNNER_TEMP 'speedo-package-verification'
+          Expand-Archive -Path 'dist/LardsSpeedo-experimental-win64.zip' -DestinationPath $verify
+          $root = Join-Path $verify 'lards-speedo'
+          $expected = @('BUILD.txt','EXPERIMENTAL.md','LICENSE','LICENSE-MIT-legacy.txt','NOTICE.md','PROJECT-SOURCE.tar.gz','SDK-BUILD-INPUTS.zip','LardsSpeedo.dll','mod.toml','speedo.conf.example','themes/custom-bar.speedo','licenses/modsdk/LICENSE','licenses/modsdk/THIRD_PARTY.md','licenses/modsdk/ragetools-LICENSE.txt','licenses/modsdk/imgui/LICENSE.txt','licenses/SDK-SOURCE.md','SHA256SUMS.txt')
+          $actual = @(Get-ChildItem $verify -File -Recurse -Force | ForEach-Object { [IO.Path]::GetRelativePath($verify, $_.FullName).Replace('\','/') })
+          $expectedPaths = @($expected | ForEach-Object { "lards-speedo/$_" })
+          if ($actual.Count -ne $expectedPaths.Count -or (Compare-Object $expectedPaths $actual -CaseSensitive)) { throw 'Archive contents do not match allowlist' }
+          $lines = @(Get-Content "$root/SHA256SUMS.txt")
+          if ($lines.Count -ne 16) { throw 'Wrong checksum count' }
+          $seen = @()
+          foreach ($line in $lines) {
+            if ($line -cmatch '^([a-f0-9]{64})  (.+)$') {
+              $hash = $Matches[1]; $name = $Matches[2]
+            } else { throw 'Malformed checksum' }
+            if ($name -ceq 'SHA256SUMS.txt' -or $name -cnotin $expected -or $name -cin $seen) { throw 'Unexpected checksum entry' }
+            $seen += $name
+            if ((Get-FileHash (Join-Path $root $name) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) { throw "Checksum mismatch: $name" }
+          }
+          $noticeRoot = 'audit/sdk-notices/modsdk-1.6.0-sdk'
+          $noticeMap = @{
+            'LICENSE' = 'LICENSE'
+            'THIRD_PARTY.md' = 'THIRD_PARTY.md'
+            'ragetools-LICENSE.txt' = 'ragetools-LICENSE.txt'
+            'imgui/LICENSE.txt' = 'include/imgui/LICENSE.txt'
+          }
+          foreach ($name in $noticeMap.Keys) {
+            $original = (Get-FileHash "$noticeRoot/$($noticeMap[$name])" -Algorithm SHA256).Hash
+            $packaged = (Get-FileHash "$root/licenses/modsdk/$name" -Algorithm SHA256).Hash
+            if ($original -cne $packaged) { throw "Packaged SDK notice mismatch: $name" }
+          }
+          if ((Get-Content "$root/mod.toml" -Raw) -notmatch '(?m)^\s*enabled\s*=\s*false\s*$') { throw 'Experimental manifest must be disabled by default' }
+          if ((Get-Content "$root/BUILD.txt" -Raw) -notmatch [regex]::Escape($env:GITHUB_SHA)) { throw 'Wrong source commit' }
+          Write-Host 'All archived files and checksums verified'
+      - name: Rebuild DLL from packaged project source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rebuild = Join-Path $env:RUNNER_TEMP 'speedo-source-rebuild'
+          New-Item -ItemType Directory -Path $rebuild | Out-Null
+          $package = Join-Path $env:RUNNER_TEMP 'speedo-package-verification/lards-speedo'
+          $archive = Join-Path $package 'PROJECT-SOURCE.tar.gz'
+          tar -xzf $archive -C $rebuild
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged source extraction failed' }
+          $source = Join-Path $rebuild 'Lards-Speedometer-source'
+          $localBuild = Join-Path $rebuild 'independent-build'
+          $sdkArchive = Join-Path $env:RUNNER_TEMP 'modsdk-sdk.zip'
+          & "$source/tools/rebuild_mod.ps1" -SdkArchive $sdkArchive -WorkDirectory $localBuild
+          $rebuilt = Get-Item "$localBuild/build/out/mods/lards-speedo/LardsSpeedo.dll" -ErrorAction Stop
+          $original = Get-Item "$package/LardsSpeedo.dll" -ErrorAction Stop
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'MSVC toolchain not found' }
+          $dumpbin = Get-ChildItem "$vs/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe" -File | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$dumpbin) { throw 'dumpbin not found' }
+          function Get-DllIdentity($dll) {
+            $headers = & $dumpbin.FullName /headers $dll | Out-String
+            if ($LASTEXITCODE -ne 0 -or $headers -notmatch '(?im)^\s*8664\s+machine\s*\(x64\)' -or $headers -notmatch '(?im)^\s+DLL\s*$') { throw 'Expected x64 DLL' }
+            $imports = & $dumpbin.FullName /dependents $dll | Out-String
+            if ($LASTEXITCODE -ne 0) { throw 'Dependency check failed' }
+            $exports = & $dumpbin.FullName /exports $dll | Out-String
+            if ($LASTEXITCODE -ne 0 -or $exports -notmatch '\bmodsdk_mod_load\b') { throw 'Entry point check failed' }
+            return [ordered]@{
+              sha256 = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+              dependencies = @([regex]::Matches($imports, '(?im)^\s+([^\s]+\.dll)\s*$') | ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() } | Sort-Object -Unique)
+            }
+          }
+          $before = Get-DllIdentity $original.FullName
+          $after = Get-DllIdentity $rebuilt.FullName
+          if ($before.dependencies.Count -eq 0 -or (Compare-Object $before.dependencies $after.dependencies -CaseSensitive)) { throw 'Rebuilt DLL dependency mismatch' }
+          [ordered]@{
+            project_commit = $env:GITHUB_SHA
+            source_archive_sha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            original = $before
+            rebuilt = $after
+            same_binary_hash = ($before.sha256 -ceq $after.sha256)
+            adapter_tests_passed = $true
+          } | ConvertTo-Json -Depth 6 | Set-Content audit/packaged-source-rebuild.json -Encoding utf8
+          Write-Host 'Packaged project source rebuilt and adapter tests passed; byte-identical output is not required.'
+      - name: Rebuild using the dependency bundle extracted from the mod package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $workspace = Join-Path $env:RUNNER_TEMP 'speedo-minimal-dependencies'
+          $source = Join-Path $env:RUNNER_TEMP 'speedo-source-rebuild/Lards-Speedometer-source'
+          $package = Join-Path $env:RUNNER_TEMP 'speedo-package-verification/lards-speedo'
+          $archive = Join-Path $package 'SDK-BUILD-INPUTS.zip'
+          $expected = (Get-FileHash -LiteralPath (Join-Path $workspace 'modsdk-build-inputs.zip') -Algorithm SHA256).Hash
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -cne $expected) {
+            throw 'Packaged dependency bundle differs from reviewed candidate'
+          }
+          $minimalBuild = Join-Path $workspace 'independent-build'
+          & "$source/tools/rebuild_mod.ps1" -SdkArchive $archive -WorkDirectory $minimalBuild -MinimalBundle
+          $dll = Get-Item "$minimalBuild/build/out/mods/lards-speedo/LardsSpeedo.dll" -ErrorAction Stop
+          $manifest = Get-Content -LiteralPath "$source/tools/modsdk-build-inputs.json" -Raw | ConvertFrom-Json
+          [ordered]@{
+            project_commit = $env:GITHUB_SHA
+            bundle_sha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            files = $manifest.files
+            rebuilt_dll_sha256 = (Get-FileHash -LiteralPath $dll.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            adapter_tests_passed = $true
+            bundle_from_extracted_mod_package = $true
+          } | ConvertTo-Json -Depth 6 | Set-Content audit/minimal-sdk-build-inputs.json -Encoding utf8
+          Write-Host 'Mod package source and included build inputs rebuilt successfully. No dependency bundle or DLL uploaded.'
+      - name: Retain binary audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LardsSpeedo-binary-audit
+          path: audit/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Hold new GPL binary distribution pending SDK review
+        run: Write-Host "Mod package validated locally; no binary artifact uploaded."

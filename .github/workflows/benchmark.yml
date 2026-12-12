@@ -1,0 +1,28 @@
+name: Synthetic core benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [Dev]
+    paths:
+      - 'tests/core_benchmark.cpp'
+      - 'CMakeLists.txt'
+      - 'include/lards_speedo/**'
+      - '.github/workflows/benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_BENCHMARK=ON
+      - run: cmake --build build --parallel 2 --target speedo_core_benchmark
+      - run: ./build/speedo_core_benchmark | tee benchmark.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-benchmark
+          path: benchmark.txt
+          if-no-files-found: error
+          retention-days: 14
