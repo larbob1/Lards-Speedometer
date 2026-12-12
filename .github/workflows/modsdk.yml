@@ -231,6 +231,30 @@ jobs:
           $sdk = Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk'
           python tools/audit_import_library.py "$sdk/lib/imgui.lib" audit/imgui-import-library.json
           if ($LASTEXITCODE -ne 0) { throw 'Import library structure review failed' }
+          $review = Get-Content audit/imgui-import-library.json -Raw | ConvertFrom-Json
+          if ($review.sha256 -cne '1626700b31e0a80140906052e2bd96c1bb1091ed31f67fe28f781397831abfe5' -or
+              $review.import_count -ne 1286 -or $review.ordinary_objects -ne 3 -or
+              @($review.executable_sections).Count -ne 0 -or @($review.import_dlls).Count -ne 1 -or
+              $review.import_dlls[0] -cne 'imgui.dll') {
+            throw 'Import library structure differs from reviewed baseline'
+          }
+          $descriptors = [ordered]@{
+            '01468b5b5b94163e0ee9099b58436013de10e2590abcff37c06f424fedd09dcb' = @('.debug$S','.idata$2','.idata$6')
+            '18d1d3c0d9cb5e3722a8fe4be53da7df367b503ef29c781b9a6d6bd3f64a9bae' = @('.debug$S','.idata$3')
+            'a33fdadc57030c47eaa7e954e566c5d86a61034d84267e065a638d29805f1859' = @('.debug$S','.idata$5','.idata$4')
+          }
+          $seen = @()
+          foreach ($member in $review.members | Where-Object kind -CEQ 'coff-object') {
+            if ($member.sha256 -cnotin @($descriptors.Keys) -or $member.sha256 -cin $seen) {
+              throw 'Unexpected ordinary COFF member'
+            }
+            $seen += $member.sha256
+            if (($member.sections.name -join ',') -cne ($descriptors[$member.sha256] -join ',')) {
+              throw 'Unexpected COFF descriptor sections'
+            }
+          }
+          if ($seen.Count -ne $descriptors.Count) { throw 'Missing import descriptors' }
+          Write-Host 'Reviewed import descriptors and 1286 import records verified; no executable sections.'
       - name: Run pinned SDK synthetic adapter tests
         shell: pwsh
         run: |

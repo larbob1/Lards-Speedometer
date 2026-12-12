@@ -41,3 +41,13 @@ The publisher release identifies commit b997e06821f660d91ff084d827a245d3ff8ff99f
 | lib/imgui.lib | 1626700b31e0a80140906052e2bd96c1bb1091ed31f67fe28f781397831abfe5 |
 
 All three compiled headers match exact upstream revisions byte for byte. The two ModSDK CMake scripts and both upstream license texts also match. The import library remains pinned by digest, not independently regenerated; inspect its member types and import records next. No claim is made that compiler read logs cover every build-time configuration input or that the audit is a complete security review. The CI now requires this four-input inventory, exact source correspondence and matching SDK inventory hashes; changes require explicit review. No binary distribution authorized yet.
+
+## Import library structural review
+
+[SDK build 49016062006](https://github.com/larbob1/Lards-Speedometer/actions/runs/49016062006), commit 316c22b108b014e2c2c4e76aee671ffef32a8d76, artifact 16633824170. Downloaded ZIP SHA-256 725ac52baa84f38c2ae87f6b15dad186159f664191dd44690d0f09c81e8b7756 and all ZIP CRCs independently verified. The pinned import library contains 1,286 x64 short import records, all naming imgui.dll, and three ordinary COFF objects. Their sections are .debug$S and .idata$2/$3/$4/$5/$6 only, with zero sections marked code or executable. The three ordinary members have the following digests:
+
+- 01468b5b5b94163e0ee9099b58436013de10e2590abcff37c06f424fedd09dcb
+- 18d1d3c0d9cb5e3722a8fe4be53da7df367b503ef29c781b9a6d6bd3f64a9bae
+- a33fdadc57030c47eaa7e954e566c5d86a61034d84267e065a638d29805f1859
+
+This supports classification as an import library rather than a static ImGui implementation library. The build does not ship imgui.dll, the loader, or the SDK ZIP. CI now checks the reviewed structural baseline and the three descriptor hashes. The audit does not establish legal compliance on its own: complete source/build-input availability, applicable license terms, dependency security and the final reviewed package remain open.
