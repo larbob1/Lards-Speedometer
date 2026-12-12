@@ -65,14 +65,14 @@ Equal weight across 14 components; each row has four equally weighted milestones
 | In-game controls | [x] controls and queue; [x] synthetic tests; [x] historical adapter build; [ ] host input lifecycle | 75% |
 | Desktop designer | [x] implementation; [x] Windows/Linux builds; [x] GUI tests; [ ] manual drag/dialog acceptance | 75% |
 | Web designer | [x] existing Qt port; [x] two-engine startup; [x] instrumented interaction and real file gestures; [ ] source-built/manual production acceptance | 75% |
-| Automated testing | [x] core matrix; [x] designer/browser tests; [x] provenance and historical SDK/package tests; [ ] all required candidate checks green | 75% |
+| Automated testing | [x] core matrix; [x] designer/browser tests; [x] provenance and historical SDK/package tests; [x] required automated candidate checks green (scoped evidence reconciliation below) | 100% |
 | Licensing and distribution | [x] project policy and legacy notices; [x] staged dependency evidence; [ ] SDK and browser linked-source/security review; [ ] durable complete source offer | 50% |
 | Windows compatibility | [x] pinned SDK x64 compilation; [x] historical PE/package audit; [ ] clean actual host launch; [ ] functional/stability acceptance | 50% |
 | Proton compatibility | [x] documented preflight and test procedure; [ ] verified host launch; [ ] functional acceptance; [ ] extended stability | 25% |
 | Performance validation | [x] documented synthetic baseline; [ ] paired gameplay runs; [ ] render timing; [ ] sufficient evidence of targets | 25% |
 | Release packaging | [x] legacy prerelease assets; [x] historical package and checksum audit; [ ] reviewed candidate permanent assets; [ ] final clean installation/release reconciliation | 50% |
 | GitHub Pages deployment | [x] main deployment workflow; [ ] matching reviewed artifact; [ ] deployment; [ ] live website acceptance | 25% |
-| **Overall** | **33 of 56 milestones** | **59% (rounded)** |
+| **Overall** | **34 of 56 milestones** | **61% (rounded)** |
 
 The previous 76% estimate is not directly comparable because its scoring rubric was unspecified. The lower baseline reflects unresolved acceptance gates, not evidence of a new regression. Highest priority: obtain pinned SDK CI and investigate actual host rejection with logs, preserving compatibility checks. Independently follow the source rebuild and complete dependency distribution review. Do not promote main or publish stable 1.0 yet.
 
@@ -137,3 +137,15 @@ Run [49019476902](https://github.com/larbob1/Lards-Speedometer/actions/runs/4901
 ### Distribution decision and current test status
 
 Core run 49019882204 completed successfully; browser port runs 49019071753 and 49019295162 passed. The latest SDK run 49019882207 and source-built run 49018107202 were in progress at inspection. The self-contained mod rebuild gate is already verified. The remaining GPL-only in-process host boundary determination is recorded in modsdk-distribution.md, including an optional section 7 linking-permission route requiring copyright-holder authority and review. No license changes or binary upload authorized. Obtain existing installed-mod diagnostics to address gameplay failure; further infrastructure expansion is not an alternative to host evidence. Readiness stays 33/56.
+
+### Automated candidate coverage reconciliation (2026-12-12)
+
+At inspected Dev head `53f3df3c4627ee22019b30eaf2a9433261260113`:
+
+- [Core matrix and packaging, 49034180253](https://github.com/larbob1/Lards-Speedometer/actions/runs/49034180253): all four jobs passed at that head.
+- [Browser port, 49030935180](https://github.com/larbob1/Lards-Speedometer/actions/runs/49030935180) and [source-built browser, 49030935177](https://github.com/larbob1/Lards-Speedometer/actions/runs/49030935177): passed at `03e0a64`, including corrected musl notice staging and both browser interaction suites. Subsequent changes through the inspected head are documentation and the independent source-preservation workflow, not browser implementation or build inputs. Browser port also passed at `83a6867` (49033677087).
+- [ModSDK build, 49020081113](https://github.com/larbob1/Lards-Speedometer/actions/runs/49020081113): passed at `7942dbac`. Comparison to inspected Dev shows ten subsequent commits touching web tooling, documentation and core CI, not mod implementation, SDK packaging or SDK build recipe.
+- [Desktop designer, 49018107164](https://github.com/larbob1/Lards-Speedometer/actions/runs/49018107164): Windows and Linux passed at the earlier `f3de277` revision. The comparison to inspected Dev shows no changes to native designer implementation, core implementation, native designer workflow or CMake build configuration; later changes include SDK packaging, diagnostics and browser tooling. The Linux desktop job also passed at the inspected head.
+- [Source preservation, 49034180372](https://github.com/larbob1/Lards-Speedometer/actions/runs/49034180372): passed. Draft release ID 479888080, tag browser-source-03e0a64, contains both exact source and evidence ZIPs with matching GitHub asset digests. This is durable private backup, not an approved public source offer or installable candidate.
+
+Award the final automated-testing milestone on scoped evidence for the unchanged components, not a claim that every job ran at the identical SHA. Current score **34/56 (61% rounded)**; earlier 33/56 entries above are historical. Recheck affected jobs if any relevant inputs change. An exact final release candidate still needs a release-time validation matrix. No additional milestone is awarded for private source preservation, no distribution hold is lifted, and no actual gameplay, performance or manual production acceptance is inferred. The next required local evidence remains the installed-mod diagnostics and exact host/API/build.
