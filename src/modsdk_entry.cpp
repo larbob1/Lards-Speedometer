@@ -124,6 +124,7 @@ void on_draw(void* user){
         s.input_allowed.store(false,std::memory_order_release);
         s.capture(false);
         s.ready.store(false,std::memory_order_release);
+        s.log(MODSDK_LOG_ERROR,"Speedometer overlay failed; disabled until restart");
     }
 }
 }
@@ -143,32 +144,42 @@ MODSDK_EXPORT int modsdk_mod_load(const modsdk_api* api,modsdk_mod* self){
         offsetof(modsdk_api,tick_add)+sizeof(api->tick_add),
         offsetof(modsdk_api,log)+sizeof(api->log)});
     if(!api||!self||api->size<version_end||api->major!=1||api->minor<6||
-        api->size<callbacks_end||
-        !api->game||!api->mod_dir||!api->key_claim||!api->overlay_add||
-        !api->overlay_capture_input||!api->tick_add)return 1;
-    if(!supported_modsdk_game(api->game()))return 1;
-    const auto* root=api->mod_dir(self);
-    if(!root||!*root)return 1;
+        api->size<callbacks_end)return 1;
+    // Only use the logger after validating the compatible API version and extent.
+    const auto reject=[&](const char* reason){
+        if(api->log)api->log(self,MODSDK_LOG_ERROR,reason);
+        return 1;
+    };
+    if(!api->game||!api->mod_dir||!api->key_claim||!api->overlay_add||
+        !api->overlay_capture_input||!api->tick_add)
+        return reject("Speedometer load refused: required host callback missing");
     try{
+        if(!supported_modsdk_game(api->game()))
+            return reject("Speedometer load refused: unsupported or incomplete host/game build");
+        const auto* root=api->mod_dir(self);
+        if(!root||!*root)return reject("Speedometer load refused: mod directory unavailable");
         // Do not replace callback-owned state on an unexpected second load.
-        if(state)return 1;
+        if(state)return reject("Speedometer load refused: adapter state already exists");
         state=std::make_unique<State>(api,self,root);
         auto& s=*state;
         if(!s.speed.initialize(api,self)){s.log(MODSDK_LOG_ERROR,"Native signatures unavailable");return 1;}
         const auto start=s.runtime.initialize();
-        if(start.selection==SelectionResult::invalid)return 1;
+        if(start.selection==SelectionResult::invalid)
+            return reject("Speedometer load refused: initial theme selection invalid");
         if(start.config!=ConfigResult::ok&&start.config!=ConfigResult::missing)
             s.log(MODSDK_LOG_WARN,"Invalid configuration; using defaults");
-        if(api->key_claim(self,0x73,0,on_key,&s)!=MODSDK_OK||
-           api->key_claim(self,0x7a,0,on_key,&s)!=MODSDK_OK||
-           api->tick_add(self,on_tick,&s)!=MODSDK_OK||
-           api->overlay_add(self,on_draw,&s)!=MODSDK_OK){
-            s.log(MODSDK_LOG_ERROR,"Speedometer callback registration refused");return 1;
-        }
+        if(api->key_claim(self,0x73,0,on_key,&s)!=MODSDK_OK)
+            return reject("Speedometer registration refused: F4 key");
+        if(api->key_claim(self,0x7a,0,on_key,&s)!=MODSDK_OK)
+            return reject("Speedometer registration refused: F11 key");
+        if(api->tick_add(self,on_tick,&s)!=MODSDK_OK)
+            return reject("Speedometer registration refused: tick");
+        if(api->overlay_add(self,on_draw,&s)!=MODSDK_OK)
+            return reject("Speedometer registration refused: overlay");
         s.ready.store(true,std::memory_order_release);
         s.log(MODSDK_LOG_INFO,"Lard's Speedo experimental adapter initialized");
         return 0;
-    }catch(...){return 1;}
+    }catch(...){return reject("Speedometer load failed: initialization exception");}
 }
 // No hot-unload export in the first experimental build: disabling requires a
 // restart. The host must not free callback state while calls are in flight.
