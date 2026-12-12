@@ -38,7 +38,15 @@
 namespace {
 std::array<unsigned char,8192> web_import_buffer{};
 std::function<void(int,QByteArray)> web_import_callback;
+#ifdef SPEEDO_WEB_TEST
+std::function<void()> web_test_import_snapshot;
+#endif
 }
+#ifdef SPEEDO_WEB_TEST
+EM_JS(void, speedo_test_import_finished, (int result,int size), {
+    window.__speedoTestImport = {sequence: (window.__speedoTestImport?.sequence || 0) + 1, result, size};
+});
+#endif
 extern "C" {
 EMSCRIPTEN_KEEPALIVE unsigned char* speedo_import_buffer(){return web_import_buffer.data();}
 EMSCRIPTEN_KEEPALIVE void speedo_import_complete(int result,int size){
@@ -47,6 +55,10 @@ EMSCRIPTEN_KEEPALIVE void speedo_import_complete(int result,int size){
     if(!done)return;
     if(result==1&&(size<0||size>int(web_import_buffer.size())))result=-1;
     done(result,result==1?QByteArray(reinterpret_cast<const char*>(web_import_buffer.data()),size):QByteArray{});
+#ifdef SPEEDO_WEB_TEST
+    if(web_test_import_snapshot)web_test_import_snapshot();
+    speedo_test_import_finished(result,size);
+#endif
 }
 }
 EM_JS(void, speedo_pick_file, (), {
@@ -60,8 +72,8 @@ EM_JS(void, speedo_pick_file, (), {
     const done = (result, size = 0) => {
         if (finished) return;
         finished = true;
-        input.remove();
-        Module['_speedo_import_complete'](result, size);
+        try { Module['_speedo_import_complete'](result, size); }
+        finally { input.remove(); }
     };
     // Some browsers emit both input and change for the same selection.
     // Process it once; a cancellation must not interrupt an active read.
@@ -71,12 +83,15 @@ EM_JS(void, speedo_pick_file, (), {
         if (!file) return;
         reading = true;
         if (file.size > 8192) { done(-1); return; }
+        let bytes;
         try {
-            const bytes = new Uint8Array(await file.arrayBuffer());
-            if (bytes.length > 8192) { done(-1); return; }
-            HEAPU8.set(bytes, Module['_speedo_import_buffer']());
-            done(1, bytes.length);
-        } catch (_) { done(-2); }
+            bytes = new Uint8Array(await file.arrayBuffer());
+            if (bytes.length <= 8192) HEAPU8.set(bytes, Module['_speedo_import_buffer']());
+        } catch (_) { done(-2); return; }
+        // Keep callback exceptions outside the file-read catch so failures
+        // are not silently converted into an already-completed operation.
+        if (bytes.length > 8192) { done(-1); return; }
+        done(1, bytes.length);
     };
     input.addEventListener('input', selected);
     input.addEventListener('change', selected);
@@ -134,6 +149,7 @@ EM_JS(void, speedo_test_install, (), {
     // Ordinary widget-signal commands do not require a browser user gesture.
     // Keep file selection and download on dedicated trusted click targets.
     window.__speedoTestAck = 0;
+    window.__speedoTestImport = {sequence: 0, result: 0, size: 0};
     window.__speedoTestInvoke = (action, value) => {
         if (action === 0 || action === 1) throw new Error("Use a real file gesture");
         Module['_speedo_test_command'](action, value);
@@ -391,6 +407,7 @@ public:
             const auto status=status_->text().toUtf8();
             speedo_test_snapshot(theme.c_str(),status.constData(),int(designer_.theme().count),canvas_->mph,int(canvas_->unit),dirty()?1:0);
         };
+        web_test_import_snapshot=publish_test_state;
         web_test_command=[this,open,save,publish_test_state](int action,int value){
             const auto press=[this](const QString& label){
                 for(auto* button:findChildren<QPushButton*>())

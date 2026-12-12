@@ -53,24 +53,30 @@ def exercise(page):
     assert data.decode() == snapshot()["theme"]
     assert len(data) <= 8192
 
-    def import_data(payload):
+    def import_data(payload, filename, expected_result):
+        before = page.evaluate('window.__speedoTestImport.sequence')
         # Use an actual filesystem file in both engines rather than a
         # synthetic in-memory FileList. Keep it alive until completion.
         with TemporaryDirectory() as temp:
-            path = Path(temp) / "Probe.speedo"
+            path = Path(temp) / filename
             path.write_bytes(payload)
             with page.expect_file_chooser(timeout=15000) as chooser:
                 cmd(0)
             picker = page.locator("#speedo-import-picker")
             picker.wait_for(state="attached", timeout=15000)
             chooser.value.set_files(str(path))
+            wait("n => window.__speedoTestImport.sequence === n", before + 1)
+            completion = page.evaluate("window.__speedoTestImport")
+            assert completion["result"] == expected_result, (filename, completion, snapshot())
+            assert completion["size"] == (len(payload) if expected_result == 1 else 0), completion
             picker.wait_for(state="detached", timeout=15000)
+            print(f"Import completed: {filename}, {completion}", flush=True)
 
-    import_data(b"x" * 8193)
+    import_data(b"x" * 8193, "Oversized.speedo", -1)
     wait("window.__speedoTestSnapshot.status.includes('8 KiB')")
     print("Oversized import rejected without replacing editor state", flush=True)
     assert snapshot()["theme"] == reordered
-    import_data(b"version 2\n")
+    import_data(b"version 2\n", "Malformed.speedo", 1)
     wait("window.__speedoTestSnapshot.status.includes('Invalid theme')")
     print("Invalid theme rejected without replacing editor state", flush=True)
     assert snapshot()["theme"] == reordered
@@ -80,7 +86,7 @@ def exercise(page):
     cmd(13)
     cmd(10, 1)
     wait("s => window.__speedoTestSnapshot.theme === s", initial)
-    import_data(data)
+    import_data(data, "RoundTrip.speedo", 1)
     wait("s => window.__speedoTestSnapshot.theme === s", reordered)
     wait("window.__speedoTestSnapshot.dirty === 0")
     for index, count in enumerate((4, 15, 2, 5)):
@@ -105,6 +111,10 @@ with sync_playwright() as pw:
                 except Exception:
                     try:
                         print(f"{kind.name}: last editor state:", page.evaluate("window.__speedoTestSnapshot"))
+                    except Exception:
+                        pass
+                    try:
+                        print(f"{kind.name}: last import completion:", page.evaluate("window.__speedoTestImport"))
                     except Exception:
                         pass
                     print(f"{kind.name}: browser errors:", errors)
