@@ -90,6 +90,41 @@ jobs:
           }
           $evidence | ConvertTo-Json -Depth 6 | Set-Content audit/sdk-distribution-inventory.json -Encoding utf8
           Write-Host "Inventoried $($inventory.Count) SDK files and $($notices.Count) notice candidates; review remains required."
+      - name: Compare SDK inputs with exact publisher source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $revision = 'b997e06821f660d91ff084d827a245d3ff8ff99f'
+          $checkout = Join-Path $env:RUNNER_TEMP 'modsdk-source'
+          $sdk = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk')).Path
+          git init --quiet $checkout
+          if ($LASTEXITCODE -ne 0) { throw 'Source repository initialization failed' }
+          git -C $checkout config core.autocrlf false
+          git -C $checkout fetch --depth 1 'https://git.gtahub.st/jack/mod-sdk.git' $revision
+          if ($LASTEXITCODE -ne 0) { throw 'Exact SDK source fetch failed' }
+          git -C $checkout checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0 -or (git -C $checkout rev-parse HEAD) -ne $revision) { throw 'Unexpected SDK source revision' }
+          $map = [ordered]@{
+            'include/modsdk/modsdk.h' = 'include/modsdk/modsdk.h'
+            'lib/cmake/modsdk/modsdk-mod.cmake' = 'cmake/modsdk-mod.cmake'
+            'lib/cmake/modsdk/modsdk-deploy.cmake' = 'cmake/modsdk-deploy.cmake'
+            'LICENSE' = 'LICENSE'
+          }
+          $results = @(foreach ($entry in $map.GetEnumerator()) {
+            $packed = Join-Path $sdk $entry.Key
+            $source = Join-Path $checkout $entry.Value
+            if (!(Test-Path -LiteralPath $packed -PathType Leaf) -or !(Test-Path -LiteralPath $source -PathType Leaf)) {
+              throw "Missing SDK source correspondence input: $($entry.Key)"
+            }
+            $packedHash = (Get-FileHash -LiteralPath $packed -Algorithm SHA256).Hash.ToLowerInvariant()
+            $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+            [pscustomobject]@{ sdk_path = $entry.Key; source_path = $entry.Value; sdk_sha256 = $packedHash; source_sha256 = $sourceHash; match = ($packedHash -ceq $sourceHash) }
+          })
+          [ordered]@{ revision = $revision; compared = $results } | ConvertTo-Json -Depth 5 | Set-Content audit/sdk-source-correspondence.json -Encoding utf8
+          if (@($results | Where-Object { !$_.match }).Count -ne 0) {
+            throw 'SDK source correspondence differs; inspect exact hashes before distribution'
+          }
+          Write-Host 'Four pinned SDK files match publisher source; remaining generated inputs and link review still required.'
       - name: Configure DLL only
         shell: pwsh
         run: cmake -S . -B build -A x64 -DSPEEDO_BUILD_MOD=ON -DSPEEDO_BUILD_DESIGNER=OFF -DBUILD_TESTING=OFF "-Dmodsdk_DIR=$env:SPEEDO_SDK_CMAKE_DIR" "-DSPEEDO_MODSDK_INCLUDE_DIR=$env:SPEEDO_SDK_INCLUDE_DIR"
@@ -209,6 +244,7 @@ jobs:
           if ((Get-Content "$root/BUILD.txt" -Raw) -notmatch [regex]::Escape($env:GITHUB_SHA)) { throw 'Wrong source commit' }
           Write-Host 'All archived files and checksums verified'
       - name: Retain binary audit
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: LardsSpeedo-binary-audit
