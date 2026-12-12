@@ -1,5 +1,6 @@
 """Browser integration using Qt widget signals; test-only WASM, never deployed."""
 from pathlib import Path
+import traceback
 from playwright.sync_api import sync_playwright
 
 URL = "http://127.0.0.1:8766/Lards-Speedometer/"
@@ -75,17 +76,27 @@ def exercise(page):
     print("Editor signals, history, templates, units, filename rejection, real browser download, round trip and invalid imports verified")
 
 
+failures = []
 with sync_playwright() as pw:
     for kind in (pw.chromium, pw.firefox):
-        with kind.launch(headless=True) as browser:
-            page = browser.new_page(viewport={"width": 1440, "height": 900}, accept_downloads=True)
-            errors = []
-            page.on("pageerror", lambda error: errors.append(str(error)))
-            try:
-                exercise(page)
-            except Exception:
-                print(f"{kind.name}: last editor state:", page.evaluate("window.__speedoTestSnapshot"))
-                print(f"{kind.name}: browser errors:", errors)
-                raise
-            assert not errors, errors
-            print(f"{kind.name}: interaction checks passed")
+        try:
+            with kind.launch(headless=True) as browser:
+                page = browser.new_page(viewport={"width": 1440, "height": 900}, accept_downloads=True)
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                try:
+                    exercise(page)
+                    assert not errors, errors
+                except Exception:
+                    try:
+                        print(f"{kind.name}: last editor state:", page.evaluate("window.__speedoTestSnapshot"))
+                    except Exception:
+                        pass
+                    print(f"{kind.name}: browser errors:", errors)
+                    raise
+                print(f"{kind.name}: interaction checks passed")
+        except Exception:
+            failures.append(kind.name)
+            traceback.print_exc()
+if failures:
+    raise SystemExit("Interaction failures: " + ", ".join(failures))

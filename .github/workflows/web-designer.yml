@@ -67,23 +67,6 @@ jobs:
           server=$!
           trap 'kill "$server" || true' EXIT
           "$RUNNER_TEMP/browser-tests/bin/python" web-designer/browser_smoke.py
-      - name: Build separate instrumented browser test target
-        run: |
-          set -euo pipefail
-          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          cmake -S . -B build-web-test -G Ninja -DCMAKE_TOOLCHAIN_FILE="$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_PATH" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF -DSPEEDO_WEB_TEST=ON
-          cmake --build build-web-test --parallel 2 --target speedo_designer
-          mkdir -p browser-test-site/Lards-Speedometer
-          cp build-web-test/speedo_designer.{html,js,wasm} build-web-test/qtloader.js browser-test-site/Lards-Speedometer/
-          cp build-web-test/speedo_designer.html browser-test-site/Lards-Speedometer/index.html
-          if test -f build-web-test/qtlogo.svg; then cp build-web-test/qtlogo.svg browser-test-site/Lards-Speedometer/; fi
-      - name: Test actual browser import and download and Qt editor signals
-        run: |
-          set -euo pipefail
-          python3 -m http.server 8766 --bind 127.0.0.1 --directory browser-test-site > browser-test-server.log 2>&1 &
-          server=$!
-          trap 'kill "$server" || true' EXIT
-          "$RUNNER_TEMP/browser-tests/bin/python" web-designer/browser_interaction.py
       - name: Collect exact Qt distribution review evidence (metadata only)
         run: |
           set -euo pipefail
@@ -103,3 +86,20 @@ jobs:
           path: distribution-review/
           if-no-files-found: error
           retention-days: 14
+      - name: Build separate instrumented browser test target
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cmake -S . -B build-web-test -G Ninja -DCMAKE_TOOLCHAIN_FILE="$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_PATH" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF -DSPEEDO_WEB_TEST=ON
+          cmake --build build-web-test --parallel 2 --target speedo_designer
+          mkdir -p browser-test-site/Lards-Speedometer
+          cp build-web-test/speedo_designer.{html,js,wasm} build-web-test/qtloader.js browser-test-site/Lards-Speedometer/
+          cp build-web-test/speedo_designer.html browser-test-site/Lards-Speedometer/index.html
+          if test -f build-web-test/qtlogo.svg; then cp build-web-test/qtlogo.svg browser-test-site/Lards-Speedometer/; fi
+      - name: Test actual browser import and download and Qt editor signals
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory browser-test-site > browser-test-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          "$RUNNER_TEMP/browser-tests/bin/python" web-designer/browser_interaction.py
