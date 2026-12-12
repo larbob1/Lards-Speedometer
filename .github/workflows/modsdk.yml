@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/modsdk_entry.cpp'
       - 'tools/audit_import_library.py'
+      - 'tools/rebuild_mod.ps1'
       - 'tests/modsdk_adapter_tests.cpp'
       - 'include/lards_speedo/**'
       - 'mod.toml'
@@ -379,18 +380,10 @@ jobs:
           tar -xzf $archive -C $rebuild
           if ($LASTEXITCODE -ne 0) { throw 'Packaged source extraction failed' }
           $source = Join-Path $rebuild 'Lards-Speedometer-source'
-          $build = Join-Path $rebuild 'build'
-          if (!(Test-Path "$source/CMakeLists.txt" -PathType Leaf) -or
-              !(Test-Path "$source/src/modsdk_entry.cpp" -PathType Leaf)) {
-            throw 'Packaged project source is incomplete'
-          }
-          cmake -S $source -B $build -A x64 -DSPEEDO_BUILD_MOD=ON -DSPEEDO_BUILD_DESIGNER=OFF -DBUILD_TESTING=OFF "-Dmodsdk_DIR=$env:SPEEDO_SDK_CMAKE_DIR" "-DSPEEDO_MODSDK_INCLUDE_DIR=$env:SPEEDO_SDK_INCLUDE_DIR"
-          if ($LASTEXITCODE -ne 0) { throw 'Packaged source configure failed' }
-          cmake --build $build --config Release --target lards_speedo speedo_modsdk_adapter_tests
-          if ($LASTEXITCODE -ne 0) { throw 'Packaged source rebuild failed' }
-          & "$build/Release/speedo_modsdk_adapter_tests.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'Rebuilt SDK adapter tests failed' }
-          $rebuilt = Get-Item "$build/out/mods/lards-speedo/LardsSpeedo.dll" -ErrorAction Stop
+          $localBuild = Join-Path $rebuild 'independent-build'
+          $sdkArchive = Join-Path $env:RUNNER_TEMP 'modsdk-sdk.zip'
+          & "$source/tools/rebuild_mod.ps1" -SdkArchive $sdkArchive -WorkDirectory $localBuild
+          $rebuilt = Get-Item "$localBuild/build/out/mods/lards-speedo/LardsSpeedo.dll" -ErrorAction Stop
           $original = Get-Item "$package/LardsSpeedo.dll" -ErrorAction Stop
           $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath

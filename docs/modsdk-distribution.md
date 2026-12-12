@@ -63,3 +63,13 @@ Run [49016672227](https://github.com/larbob1/Lards-Speedometer/actions/runs/4901
 - Preserve exact dependency pins, bounded custom theme parsing, no bundled external runtime, and fail-closed host/API checks. Actual host behavior and security cannot be inferred from synthetic tests. A later security review should revisit these sources and applicable vulnerability databases at candidate promotion.
 
 The project source archive rebuild passed; durable access to external build inputs and the final distribution review remain open. Do not lift the binary hold based only on this screening.
+
+## Standalone build recipe
+
+The source archive includes tools/rebuild_mod.ps1. On a Windows build machine with PowerShell 7, CMake and Visual Studio C++ x64 build tools, obtain the pinned SDK ZIP from the publisher link above and extract the project source archive into a separate workspace. From that extracted source directory, run:
+
+```powershell
+pwsh -File tools/rebuild_mod.ps1 -SdkArchive C:\Downloads\modsdk-1.6.0-sdk.zip -WorkDirectory C:\Builds\speedo-clean
+```
+
+Use a new nonexistent work directory outside the game installation. The script checks the original archive and its workspace copy against the pinned SHA-256, extracts only into the new directory, configures the Windows x64 mod without Qt, builds the DLL and runs the synthetic adapter tests. It does not install the mod or modify game files. The CI packaged-source rebuild invokes this same recipe from the extracted tarball. This recipe still depends on access to the pinned SDK ZIP; it does not establish a complete durable source offer or validate actual gameplay.
