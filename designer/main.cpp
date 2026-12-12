@@ -77,12 +77,34 @@ EM_JS(void, speedo_pick_file, (), {
     document.body.appendChild(input);
     try { input.click(); } catch (_) { done(-2); }
 });
+// The browser must receive the download within the original user gesture.
+EM_JS(int, speedo_download_file, (const char* data,int size,const char* name), {
+    let url;
+    let anchor;
+    try {
+        const bytes = HEAPU8.slice(data, data + size);
+        const filename = UTF8ToString(name);
+        url = URL.createObjectURL(new Blob([bytes], {type:"application/octet-stream"}));
+        anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = filename;
+        anchor.style.display = "none";
+        document.body.appendChild(anchor);
+        anchor.click();
+        return 1;
+    } catch (_) {
+        return 0;
+    } finally {
+        if (anchor) anchor.remove();
+        if (url) setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+});
 EM_JS(void, speedo_browser_dirty, (int dirty), {
     window.__speedoUnsaved = !!dirty;
     if (!window.__speedoUnloadInstalled) {
         window.__speedoUnloadInstalled = true;
         window.addEventListener('beforeunload', e => {
-            if (window.__speedoUnsaved) { e.preventDefault(); e.returnValue = ''; }
+            if (window.__speedoUnsaved) { e.preventDefault(); e.returnValue = ""; }
         });
     }
 });
@@ -596,8 +618,10 @@ private:
         }
         const auto bytes=designer_.export_text();
         if(bytes.empty()){status_->setText("Export failed");return false;}
-        QFileDialog::saveFileContent(QByteArray(bytes.data(),qsizetype(bytes.size())),download_name_->text(),this);
-        // Browser download completion is not observable through Qt; do not claim a saved file.
+        if(!speedo_download_file(bytes.data(),int(bytes.size()),name.constData())){
+            status_->setText("Browser download could not be started");return false;
+        }
+        // The browser does not expose download completion; do not claim a saved file.
         status_->setText("Download requested. Verify the file in your browser downloads before discarding edits.");
         return true;
 #else

@@ -81,6 +81,11 @@ with sync_playwright() as pw:
             page = browser.new_page(viewport={"width": 1440, "height": 900}, accept_downloads=True)
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
-            exercise(page)
+            try:
+                exercise(page)
+            except Exception:
+                print(f"{kind.name}: last editor state:", page.evaluate("window.__speedoTestSnapshot"))
+                print(f"{kind.name}: browser errors:", errors)
+                raise
             assert not errors, errors
             print(f"{kind.name}: interaction checks passed")
