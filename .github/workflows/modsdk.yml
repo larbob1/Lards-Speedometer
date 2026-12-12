@@ -128,6 +128,46 @@ jobs:
             throw 'SDK source correspondence differs; inspect exact hashes before distribution'
           }
           Write-Host 'Four pinned SDK files match publisher source; remaining generated inputs and link review still required.'
+      - name: Record generated SDK CMake package provenance
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $checkout = Join-Path $env:RUNNER_TEMP 'modsdk-source'
+          $sdk = Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk'
+          $tracked = @(git -C $checkout ls-files)
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inventory exact SDK source tree' }
+          $candidates = @($tracked | Where-Object { $_ -match '(?i)(^|/)(CMakeLists\.txt|[^/]*\.cmake(?:\.in)?|[^/]*config[^/]*\.in)$' })
+          $evidence = @(foreach ($name in $candidates) {
+            $source = Join-Path $checkout $name
+            if (!(Test-Path -LiteralPath $source -PathType Leaf)) { continue }
+            $matches = @(Select-String -LiteralPath $source -Pattern 'configure_package_config_file','write_basic_package_version_file','modsdkConfig','modsdk-config','PACKAGE_INIT' -SimpleMatch)
+            if ($matches.Count -gt 0) {
+              [pscustomobject]@{
+                path = $name
+                sha256 = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+                matches = @($matches | ForEach-Object {
+                  [pscustomobject]@{line = $_.LineNumber; marker = $_.Pattern}
+                })
+              }
+            }
+          })
+          $generated = @(foreach ($name in 'modsdkConfig.cmake','modsdkConfigVersion.cmake') {
+            $file = Join-Path $sdk "lib/cmake/modsdk/$name"
+            [pscustomobject]@{
+              path = "lib/cmake/modsdk/$name"
+              sha256 = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+              bytes = (Get-Item -LiteralPath $file).Length
+            }
+          })
+          [ordered]@{
+            sdk_revision = (git -C $checkout rev-parse HEAD)
+            project_commit = $env:GITHUB_SHA
+            source_candidates = $evidence
+            generated_files = $generated
+            status = 'generation source discovery; exact regeneration not yet verified'
+          } | ConvertTo-Json -Depth 7 | Set-Content audit/sdk-generated-cmake-provenance.json -Encoding utf8
+          Write-Host "Found $($evidence.Count) source files with CMake package generation markers."
+          if ($evidence.Count -eq 0) { Write-Warning 'Generation source still needs review' }
       - name: Configure DLL only
         shell: pwsh
         run: cmake -S . -B build -A x64 -DSPEEDO_BUILD_MOD=ON -DSPEEDO_BUILD_DESIGNER=OFF -DBUILD_TESTING=OFF "-Dmodsdk_DIR=$env:SPEEDO_SDK_CMAKE_DIR" "-DSPEEDO_MODSDK_INCLUDE_DIR=$env:SPEEDO_SDK_INCLUDE_DIR"
