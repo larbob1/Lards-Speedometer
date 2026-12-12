@@ -94,3 +94,15 @@ Set PROJECT_ARCHIVE_SHA256 to the reviewed digest before running the command; an
 - Independently checked both outer digests and ZIP CRCs, all seven source-bundle manifest digests and the embedded Git archive commit headers for the project, Emscripten and emsdk. For this exact source bundle, set `PROJECT_ARCHIVE_SHA256=dbd460ee66276fd4ed097537831eb3dff8f04d015106dcce6d9220c1660f16c8` in the archive-mode recipe above.
 
 The source-only archive is retained for 14 days; it is not a durable complete corresponding-source offer. Production manual acceptance, linked-source distribution review and permanent hosting remain open. No production binary was published and no deployment is authorized. Do not repeat a source rebuild solely to refresh this evidence; rebuild when the candidate or its build inputs change.
+
+### Corrected runtime-notice candidate (2026-12-12)
+
+The source-built candidate `03e0a640e9bea61abdb8117fc6bbdad2f45ea58e` supersedes the archive-mode candidate above for browser evaluation. [Core checks](https://github.com/larbob1/Lards-Speedometer/actions/runs/49030935094), [browser port checks](https://github.com/larbob1/Lards-Speedometer/actions/runs/49030935180) and [full source rebuild](https://github.com/larbob1/Lards-Speedometer/actions/runs/49030935177) passed. The source build staged 301 Qt and ten Emscripten notices (now including musl COPYRIGHT), verified 336 site files and passed both browser interaction suites.
+
+- [Source inputs](https://github.com/larbob1/Lards-Speedometer/actions/runs/49030935177/artifacts/16641183058): ZIP SHA-256 `287b5120faf8a9e23dbc2993ec09ef9a10dc06d336e829d9acf6ae2aece4993a`.
+- [Build evidence](https://github.com/larbob1/Lards-Speedometer/actions/runs/49030935177/artifacts/16640454748): ZIP SHA-256 `f79525943588752e62c203b6f521e7c25f6eaf2db631f7436f53d2b903da25eb`.
+- For this bundle use `PROJECT_ARCHIVE_SHA256=e67f2c74ca2faf2e5daeb22918ebdd6452e1b4b2f75c6d868a03a1116edd9dee` in the archive-mode command above. Do not reuse the older candidate's digest.
+
+Independent archive inspection on 2026-12-12 checked both ZIP digests and CRCs, all seven source-bundle checksum entries, all thirteen recorded Emscripten file hashes against the archived source, and all ten staged Emscripten notices byte-for-byte against those archived files. BUILD-SOURCE.txt in this immutable artifact still says nine notices; the thirteen-entry comparison manifest and actual ten notice files are authoritative for this candidate. Correct the generated metadata wording in the next substantive source-workflow change rather than rerunning the full build solely for that sentence.
+
+These expiring artifacts provide evidence and source inputs only, not permanent complete corresponding-source hosting or a production deployment artifact. No distribution approval or manual acceptance is implied. Keep the binary publication hold in place pending those gates.
