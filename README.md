@@ -77,4 +77,6 @@ Until the web edition is available, you can use the [optional desktop designer](
 
 Development source is available on the [Dev branch](https://github.com/larbob1/Lards-Speedometer/tree/Dev). Stable releases will follow compatibility and gameplay validation.
 
-[MIT License](LICENSE)
+[GPL-3.0-only License](LICENSE) · [Licensing and source](NOTICE.md)
+
+New versions of the mod, desktop designer and web designer use GPLv3. The published v0.1.0 experimental prerelease remains under its original [MIT license](LICENSE-MIT-legacy.txt). Earlier desktop CI builds retain their original license. Third-party components retain their own terms.
