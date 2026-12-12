@@ -22,7 +22,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Fetch pinned SDK archive
@@ -414,6 +414,67 @@ jobs:
             adapter_tests_passed = $true
           } | ConvertTo-Json -Depth 6 | Set-Content audit/packaged-source-rebuild.json -Encoding utf8
           Write-Host 'Packaged project source rebuilt and adapter tests passed; byte-identical output is not required.'
+      - name: Test minimal reviewed SDK build-input bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdk = Join-Path $env:RUNNER_TEMP 'modsdk-sdk/modsdk-1.6.0-sdk'
+          $workspace = Join-Path $env:RUNNER_TEMP 'speedo-minimal-dependencies'
+          $stage = Join-Path $workspace 'stage/modsdk-build-inputs'
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          $allow = @(
+            'include/imgui/imconfig.h','include/imgui/imgui.h','include/modsdk/modsdk.h',
+            'lib/imgui.lib','lib/cmake/modsdk/modsdk-deploy.cmake','lib/cmake/modsdk/modsdk-mod.cmake',
+            'lib/cmake/modsdk/modsdkConfig.cmake','lib/cmake/modsdk/modsdkConfigVersion.cmake',
+            'LICENSE','THIRD_PARTY.md','ragetools-LICENSE.txt','include/imgui/LICENSE.txt'
+          )
+          $inventory = Get-Content audit/sdk-distribution-inventory.json -Raw | ConvertFrom-Json
+          $manifest = @(foreach ($name in $allow) {
+            $entry = @($inventory.files | Where-Object path -CEQ "modsdk-1.6.0-sdk/$name")
+            if ($entry.Count -ne 1) { throw "Missing reviewed dependency: $name" }
+            $destination = Join-Path $stage $name
+            New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $sdk $name) -Destination $destination
+            $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -cne $entry[0].sha256) { throw "Dependency hash mismatch: $name" }
+            [pscustomobject]@{path=$name; sha256=$hash; bytes=(Get-Item $destination).Length}
+          })
+          $archive = Join-Path $workspace 'modsdk-build-inputs.zip'
+          Compress-Archive -Path $stage -DestinationPath $archive
+          $extract = Join-Path $workspace 'extracted'
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract
+          $minimal = Join-Path $extract 'modsdk-build-inputs'
+          $actual = @(Get-ChildItem $minimal -File -Recurse -Force | ForEach-Object {
+            [IO.Path]::GetRelativePath($minimal, $_.FullName).Replace('\','/')
+          })
+          if ($actual.Count -ne $allow.Count -or (Compare-Object $allow $actual -CaseSensitive)) {
+            throw 'Minimal bundle contains unexpected files'
+          }
+          foreach ($entry in $manifest) {
+            if ((Get-FileHash -LiteralPath (Join-Path $minimal $entry.path) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256) {
+              throw 'Extracted dependency checksum mismatch'
+            }
+          }
+          # Reuse only the already extracted project source, not the full SDK.
+          $source = Join-Path $env:RUNNER_TEMP 'speedo-source-rebuild/Lards-Speedometer-source'
+          $build = Join-Path $workspace 'build'
+          $env:SPEEDO_SDK_CMAKE_DIR = Join-Path $minimal 'lib/cmake/modsdk'
+          $env:SPEEDO_SDK_INCLUDE_DIR = Join-Path $minimal 'include'
+          cmake -S $source -B $build -A x64 -DSPEEDO_BUILD_MOD=ON -DSPEEDO_BUILD_DESIGNER=OFF -DBUILD_TESTING=OFF "-Dmodsdk_DIR=$env:SPEEDO_SDK_CMAKE_DIR" "-DSPEEDO_MODSDK_INCLUDE_DIR=$env:SPEEDO_SDK_INCLUDE_DIR"
+          if ($LASTEXITCODE -ne 0) { throw 'Minimal dependency configure failed' }
+          cmake --build $build --config Release --target lards_speedo speedo_modsdk_adapter_tests
+          if ($LASTEXITCODE -ne 0) { throw 'Minimal dependency rebuild failed' }
+          & "$build/Release/speedo_modsdk_adapter_tests.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Minimal dependency adapter tests failed' }
+          $dll = Get-Item "$build/out/mods/lards-speedo/LardsSpeedo.dll" -ErrorAction Stop
+          [ordered]@{
+            project_commit = $env:GITHUB_SHA
+            bundle_sha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            files = $manifest
+            rebuilt_dll_sha256 = (Get-FileHash -LiteralPath $dll.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            adapter_tests_passed = $true
+          } | ConvertTo-Json -Depth 6 | Set-Content audit/minimal-sdk-build-inputs.json -Encoding utf8
+          Write-Host 'Minimal dependency candidate rebuilt successfully. No dependency bundle or DLL uploaded.'
       - name: Retain binary audit
         if: always()
         uses: actions/upload-artifact@v4

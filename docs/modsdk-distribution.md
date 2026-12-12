@@ -73,3 +73,9 @@ pwsh -File tools/rebuild_mod.ps1 -SdkArchive C:\Downloads\modsdk-1.6.0-sdk.zip -
 ```
 
 Use a new nonexistent work directory outside the game installation. The script checks the original archive and its workspace copy against the pinned SHA-256, extracts only into the new directory, configures the Windows x64 mod without Qt, builds the DLL and runs the synthetic adapter tests. It does not install the mod or modify game files. The CI packaged-source rebuild invokes this same recipe from the extracted tarball. This recipe still depends on access to the pinned SDK ZIP; it does not establish a complete durable source offer or validate actual gameplay.
+
+## Minimal dependency bundle evaluation
+
+The standalone rebuild recipe passed in [run 49017292683](https://github.com/larbob1/Lards-Speedometer/actions/runs/49017292683), commit 33071c0bbd3ae7f0fac71b56c0a11bfca2f711e9. Independently verified artifact 16635411189 (SHA-256 c9d5e0f88e33820d7e20205b811b213cd471fd4308bec9d208087c18b68ab5eb and all CRCs). The original and independently rebuilt DLLs again had only imgui.dll and kernel32.dll direct dependencies; adapter tests passed and binary hashes differed.
+
+The next evaluation builds against an isolated 12-file subset of the pinned SDK: the three compiled headers, ImGui import library, four CMake package files and four original notices. Every file is checked against the reviewed inventory and rechecked after archive extraction. The source archive is built with explicit paths to this subset; adapter tests remain required. This is a candidate build-input archive, not yet a corresponding-source offer or a public package. Review the generated CMake files, actual dependency trace and applicable terms before choosing durable distribution. The full SDK and loader are not bundled with the mod. CI retains metadata only.
