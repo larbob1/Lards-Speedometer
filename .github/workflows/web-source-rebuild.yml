@@ -45,8 +45,8 @@ jobs:
           cmake --build build-source-wasm --parallel 2 --target speedo_designer
           ninja -C build-source-wasm -t commands speedo_designer > "$RUNNER_TEMP/qt-rebuild/designer-build-commands.txt"
           grep -F "$prefix/lib/libQt6Widgets.a" "$RUNNER_TEMP/qt-rebuild/designer-build-commands.txt"
-          if grep -F "$QT_ROOT_DIR/lib/libQt6" "$RUNNER_TEMP/qt-rebuild/designer-build-commands.txt"; then
-            echo "Unexpected prebuilt target Qt archive"; exit 1
+          if grep -F -e "$QT_ROOT_DIR/lib/" -e "$QT_ROOT_DIR/plugins/" "$RUNNER_TEMP/qt-rebuild/designer-build-commands.txt"; then
+            echo "Unexpected prebuilt target Qt library or plugin"; exit 1
           fi
           python3 web-designer/package_site.py build-source-wasm source-site/Lards-Speedometer "$GITHUB_SHA"
           (cd source-site/Lards-Speedometer && sha256sum -c SHA256SUMS.txt)
@@ -63,6 +63,32 @@ jobs:
           server=$!
           trap 'kill "$server" || true' EXIT
           "$RUNNER_TEMP/browser-tests/bin/python" web-designer/browser_smoke.py
+      - name: Build separate interaction target using rebuilt Qt
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          prefix="$RUNNER_TEMP/qt-source-install"
+          cmake -S . -B build-source-web-test -G Ninja -DCMAKE_TOOLCHAIN_FILE="$prefix/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_PATH" -DQt6_DIR="$prefix/lib/cmake/Qt6" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF -DSPEEDO_WEB_TEST=ON
+          cmake --build build-source-web-test --parallel 2 --target speedo_designer
+          commands="$RUNNER_TEMP/qt-rebuild/review/interaction-build-commands.txt"
+          ninja -C build-source-web-test -t commands speedo_designer > "$commands"
+          grep -F "$prefix/lib/libQt6Widgets.a" "$commands"
+          if grep -F -e "$QT_ROOT_DIR/lib/" -e "$QT_ROOT_DIR/plugins/" "$commands"; then
+            echo "Unexpected prebuilt target Qt library or plugin"; exit 1
+          fi
+          mkdir -p source-test-site/Lards-Speedometer
+          cp build-source-web-test/speedo_designer.{html,js,wasm} build-source-web-test/qtloader.js source-test-site/Lards-Speedometer/
+          cp build-source-web-test/speedo_designer.html source-test-site/Lards-Speedometer/index.html
+          for file in qtlogo.svg speedo_designer.data; do
+            if test -f "build-source-web-test/$file"; then cp "build-source-web-test/$file" source-test-site/Lards-Speedometer/; fi
+          done
+      - name: Exercise source-built editor in Chromium and Firefox
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 --directory source-test-site > source-test-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          "$RUNNER_TEMP/browser-tests/bin/python" web-designer/browser_interaction.py 2>&1 | tee "$RUNNER_TEMP/qt-rebuild/review/browser-interaction.log"
       - name: Preserve source build evidence only
         if: always()
         uses: actions/upload-artifact@v4
