@@ -25,6 +25,7 @@ jobs:
       - run: python3 web-designer/package_site_tests.py
       - run: python3 web-designer/stage_distribution_notices_tests.py
       - run: python3 tools/audit_import_library_tests.py
+      - run: python3 web-designer/verify_site_tests.py
   designer-linux:
     runs-on: ubuntu-latest
     steps:
