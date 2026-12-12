@@ -1,0 +1,67 @@
+name: Deploy reviewed web designer
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: Exact reviewed Dev commit
+        required: true
+        type: string
+      ci_run_id:
+        description: Exact approved source-built workflow run ID
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify committed approval and exact successful CI artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]]
+          jq -e '.schema == 1 and .approved == true' web-designer/deployment-approval.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" > run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/artifacts?per_page=100" > artifacts.json
+          jq -e '.total_count <= 100' artifacts.json
+          python3 web-designer/verify_deployment_approval.py web-designer/deployment-approval.json run.json artifacts.json "$GITHUB_REPOSITORY" "$SOURCE_COMMIT" "$CI_RUN_ID" > verified.json
+          artifact_id=$(jq -r .artifact_id verified.json)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > candidate.zip
+          printf '%s  candidate.zip\n' "$(jq -r .artifact_sha256 verified.json)" | sha256sum -c -
+          python3 -m zipfile -e candidate.zip site
+          printf '%s  site/SHA256SUMS.txt\n' "$(jq -r .manifest_sha256 verified.json)" | sha256sum -c -
+          python3 web-designer/verify_site.py site "$SOURCE_COMMIT"
+      - name: Upload only verified Pages files
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the reviewed static site
+        id: deployment
+        uses: actions/deploy-pages@v4
