@@ -111,3 +111,11 @@ The SDK audit run [49015423031](https://github.com/larbob1/Lards-Speedometer/act
 Run 49016476534 passed the exact ImGui import-library structural gate. Run [49016672227](https://github.com/larbob1/Lards-Speedometer/actions/runs/49016672227) also passed the packaged-project-source rebuild and adapter tests. Verified audit artifact 16633844715 confirms matching direct dependencies but different original/rebuilt hashes. See modsdk-distribution.md for exact digests and limited dependency security screening.
 
 Run 49016294495 passed production startup in both browsers and Chromium interaction, but Firefox timed out on malformed-theme rejection after the oversized import. Commit 3cce7756a894ace8ca370eafba4d394ac1274c8a adds per-import completion acknowledgement and distinct filenames; callback errors are no longer swallowed by the read catch. Rerun 49016901086 is pending. Prior source-built interaction success is historical evidence, not verification of the new correction. Rubric remains 33/56.
+
+### Browser import correction and release-candidate coverage
+
+Run [49016901086](https://github.com/larbob1/Lards-Speedometer/actions/runs/49016901086) passed production startup and the corrected interaction suite in both Chromium and Firefox. Each browser recorded three import completions: oversized file result -1 (0 bytes), malformed file result 1 (10 bytes, parser rejection), valid round trip result 1 (98 bytes). The assertions and state-preservation checks passed. Core and desktop designer checks at 3cce775 passed. This is a successful rerun, not proof of absence of intermittent failures.
+
+The source-built workflow now triggers on relevant designer, core, packaging, license and browser-test changes rather than only changes to the Qt reconstruction scripts. The production-shaped site must also pass verify_site.py after notice staging; this checks the actual file set, source identity, hashes and exclusion of test instrumentation. Review evidence only is still uploaded. No Pages deployment is enabled.
+
+The original runtime malfunction remains untriaged on the actual host. The minimum evidence to proceed is the existing loader log entries for LardsSpeedo, exact host and game build, and whether the manifest is enabled. This can be collected without installing a new candidate. See local-test-report.md. Current readiness stays 33/56.

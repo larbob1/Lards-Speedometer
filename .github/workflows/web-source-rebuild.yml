@@ -7,6 +7,16 @@ on:
       - 'web-designer/rebuild_qt.sh'
       - 'web-designer/stage_distribution_notices.py'
       - 'web-designer/collect_qt_notices.py'
+      - 'designer/**'
+      - 'include/lards_speedo/**'
+      - 'CMakeLists.txt'
+      - 'web-designer/package_site.py'
+      - 'web-designer/verify_site.py'
+      - 'web-designer/browser_smoke.py'
+      - 'web-designer/browser_interaction.py'
+      - 'LICENSE'
+      - 'LICENSE-MIT-legacy.txt'
+      - 'NOTICE.md'
   workflow_dispatch:
 permissions:
   contents: read
@@ -93,6 +103,7 @@ jobs:
           python3 web-designer/collect_qt_notices.py "$work/notices" "$work/qtbase-everywhere-src-6.12.1.tar.xz" "$work/qtsvg-everywhere-src-6.12.1.tar.xz"
           python3 web-designer/stage_distribution_notices.py source-site/Lards-Speedometer "$work/notices" "$review" "$RUNNER_TEMP/emsdk" "$GITHUB_SHA" source-built
           (cd source-site/Lards-Speedometer && sha256sum -c SHA256SUMS.txt)
+          python3 web-designer/verify_site.py source-site/Lards-Speedometer "$GITHUB_SHA" | tee "$review/site-verification.log"
           cp source-site/Lards-Speedometer/SHA256SUMS.txt "$review/staged-site-SHA256SUMS.txt"
           cp -r source-site/Lards-Speedometer/licenses "$review/staged-notices"
       - name: Install browser testing tools
