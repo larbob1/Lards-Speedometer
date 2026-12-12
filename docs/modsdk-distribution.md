@@ -5,7 +5,7 @@ Status: **candidate only; distribution hold remains active**. This document is a
 ## Build inputs
 
 - The project's own corresponding source is in PROJECT-SOURCE.tar.gz in the candidate package, identified by BUILD.txt. It contains the build workflow and CMake configuration.
-- The build uses the publisher's [ModSDK 1.6.0-beta.1 SDK archive](https://git.gtahub.st/jack/mod-sdk/releases/download/v1.6.0-beta.1/modsdk-1.6.0-sdk.zip), SHA-256 `092d563f89aca1d01b6f97cc59331467a46e577962ac125edb9b5777c2748d4a`. The publisher's [source repository](https://git.gtahub.st/jack/mod-sdk) and [release](https://git.gtahub.st/jack/mod-sdk/releases/tag/v1.6.0-beta.1) are reference locations; durable access and exact source correspondence still require verification.
+- The build uses the publisher's [ModSDK 1.6.0-beta.1 SDK archive](https://git.gtahub.st/jack/mod-sdk/releases/download/v1.6.0-beta.1/modsdk-1.6.0-sdk.zip), SHA-256 `092d563f89aca1d01b6f97cc59331467a46e577962ac125edb9b5777c2748d4a`. The publisher's [source repository](https://git.gtahub.st/jack/mod-sdk) and [release](https://git.gtahub.st/jack/mod-sdk/releases/tag/v1.6.0-beta.1) are reference locations; the release tag resolves to [commit b997e06821f660d91ff084d827a245d3ff8ff99f](https://git.gtahub.st/jack/mod-sdk/src/commit/b997e06821f660d91ff084d827a245d3ff8ff99f). Durable access and exact source correspondence still require verification.
 - Configure a Windows x64 target with the SDK's CMake package and the exact include directory using the instructions in .github/workflows/modsdk.yml. The designer is not required.
 - The host supplies imgui.dll. Do not copy the host, game binaries, saves or unrelated SDK files into the mod distribution.
 
@@ -24,3 +24,7 @@ The PE audit lists imgui.dll and KERNEL32.dll as direct imports, including 13 na
 - Preserve the previously distributed MIT release and keep the new GPL binary upload hold until review is complete.
 
 The development package and its source/access information are not a final GPL distribution offer.
+
+## Exact revision correspondence check
+
+The publisher release identifies commit b997e06821f660d91ff084d827a245d3ff8ff99f and describes imgui.lib as an import library. Commit f06655fd1f4a648238225abfb51b1397621735c3 adds a CI check that fetches the exact Git revision and compares the SHA-256 of the ABI header, two CMake scripts and the license against the files in the pinned SDK ZIP. The audit preserves the resulting hashes even when the comparison fails. A successful result establishes correspondence for those four files only. Generated SDK metadata, ImGui headers and actual compiler/link inputs still require review. Do not lift the binary distribution hold on the strength of this check alone.
