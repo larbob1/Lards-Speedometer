@@ -55,3 +55,14 @@ Record the exact source SHA, browser/version, OS, viewport and result. Use norma
 ## Staged replacement Pages deployment gate
 
 Dev now contains a proposed replacement for the older main workflow. It is dispatch-only and its jobs require main. It checks a committed approval record (deployment-approval.json), the exact Dev SHA, successful push workflow identity, exact unexpired site artifact ID and ZIP SHA-256, and the approved full site manifest SHA-256. It runs the independent production site verifier before transferring an artifact to the Pages deployment job. The approval record is deliberately false with empty identities; no candidate has been approved. The source-built workflow continues to upload metadata only. Do not change the record or upload a production artifact before completing the distribution review and the required production acceptance. Main remains unchanged until a reviewed promotion reconciles the workflows. Never substitute qt-source-rebuild-evidence for the production site.
+
+## Standalone source-built production recipe
+
+The Qt source archives can be supplied locally rather than downloaded again. Use a clean Git checkout of the exact reviewed project commit, matching Qt 6.12.1 host tools, Ninja/CMake and the activated Emscripten 5.0.5 environment. Supply a new nonexistent work directory and install prefix. The optional fourth argument to rebuild_qt.sh is a directory containing the two exact upstream Qt source archives. Each is copied and checked against the same pinned SHA-256 before extraction; omitting the argument uses the existing HTTPS download path.
+
+```sh
+bash web-designer/rebuild_qt.sh /tmp/speedo-qt-work "$QT_HOST_PATH" /tmp/speedo-qt-install /path/to/verified-qt-archives
+bash web-designer/rebuild_site.sh /tmp/speedo-qt-install "$QT_HOST_PATH" /tmp/speedo-web-build /tmp/speedo-site/Lards-Speedometer /tmp/speedo-qt-work
+```
+
+The second script uses the same production build configuration as CI, checks the Git revision and tracked changes, verifies the compiler identity, records linker commands and checks package checksums. CI now invokes the same script; the optional local archive path and new script integration await verification. This produces the preliminary site, not the final approved distribution. Complete notice staging and verification using the subsequent source-built workflow steps; do not publish preliminary assets. The installed Emscripten compiler and host tools are still external prerequisites.

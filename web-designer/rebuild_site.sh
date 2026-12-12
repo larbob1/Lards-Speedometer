@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Build only the production designer, using an independently rebuilt Qt kit.
+# Requires the pinned Emscripten environment and matching Qt host tools.
+set -euo pipefail
+if [[ $# != 5 ]]; then
+  echo "Usage: $0 qt-target-prefix host-qt-path build-directory site-directory review-directory" >&2
+  exit 2
+fi
+project="$(cd "$(dirname "$0")/.." && pwd)"
+prefix="$(realpath "$1")"
+host="$(realpath "$2")"
+build="$(realpath -m "$3")"
+site="$(realpath -m "$4")"
+review="$(realpath -m "$5")"
+test -d "$host"
+test -s "$prefix/lib/libQt6Widgets.a"
+test -s "$prefix/lib/libQt6Svg.a"
+test ! -e "$build"
+test ! -e "$site"
+test -d "$review"
+emcc --version | grep -F 'bc569045b14c3fa7b960734ed2c50da7b20adea4'
+sha="$(git -C "$project" rev-parse HEAD)"
+test -z "$(git -C "$project" status --porcelain --untracked-files=no)"
+cmake -S "$project" -B "$build" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$prefix/lib/cmake/Qt6/qt.toolchain.cmake" \
+  -DQT_HOST_PATH="$host" -DQt6_DIR="$prefix/lib/cmake/Qt6" \
+  -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+  -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF -DSPEEDO_WEB_TEST=OFF
+cmake --build "$build" --parallel 2 --target speedo_designer
+ninja -C "$build" -t commands speedo_designer > "$review/designer-build-commands.txt"
+grep -F "$prefix/lib/libQt6Widgets.a" "$review/designer-build-commands.txt"
+if [[ -n "${QT_ROOT_DIR:-}" && "$QT_ROOT_DIR" != "$prefix" ]]; then
+  if grep -F -e "$QT_ROOT_DIR/lib/" -e "$QT_ROOT_DIR/plugins/" "$review/designer-build-commands.txt"; then
+    echo "Unexpected prebuilt target Qt library or plugin" >&2
+    exit 1
+  fi
+fi
+python3 "$project/web-designer/package_site.py" "$build" "$site" "$sha"
+(cd "$site" && sha256sum -c SHA256SUMS.txt)
+echo "Staged production designer. Dependency notice staging and distribution review still required."

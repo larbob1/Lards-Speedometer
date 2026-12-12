@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/web-source-rebuild.yml'
       - 'web-designer/rebuild_qt.sh'
+      - 'web-designer/rebuild_site.sh'
       - 'web-designer/stage_distribution_notices.py'
       - 'web-designer/collect_qt_notices.py'
       - 'designer/**'
@@ -53,15 +54,7 @@ jobs:
           set -euo pipefail
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           prefix="$RUNNER_TEMP/qt-source-install"
-          cmake -S . -B build-source-wasm -G Ninja -DCMAKE_TOOLCHAIN_FILE="$prefix/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_PATH" -DQt6_DIR="$prefix/lib/cmake/Qt6" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF -DSPEEDO_WEB_TEST=OFF
-          cmake --build build-source-wasm --parallel 2 --target speedo_designer
-          ninja -C build-source-wasm -t commands speedo_designer > "$RUNNER_TEMP/qt-rebuild/designer-build-commands.txt"
-          grep -F "$prefix/lib/libQt6Widgets.a" "$RUNNER_TEMP/qt-rebuild/designer-build-commands.txt"
-          if grep -F -e "$QT_ROOT_DIR/lib/" -e "$QT_ROOT_DIR/plugins/" "$RUNNER_TEMP/qt-rebuild/designer-build-commands.txt"; then
-            echo "Unexpected prebuilt target Qt library or plugin"; exit 1
-          fi
-          python3 web-designer/package_site.py build-source-wasm source-site/Lards-Speedometer "$GITHUB_SHA"
-          (cd source-site/Lards-Speedometer && sha256sum -c SHA256SUMS.txt)
+          bash web-designer/rebuild_site.sh "$prefix" "$QT_HOST_PATH" build-source-wasm source-site/Lards-Speedometer "$RUNNER_TEMP/qt-rebuild"
       - name: Reconcile source-built candidate notices
         run: |
           set -euo pipefail
