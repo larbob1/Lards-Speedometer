@@ -103,6 +103,24 @@ jobs:
           path: distribution-review/
           if-no-files-found: error
           retention-days: 14
+      - name: Stage dependency notices from verified source archives
+        run: |
+          set -euo pipefail
+          for spec in 'qtbase cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53' 'qtsvg 6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1'; do
+            read -r module hash <<< "$spec"
+            name="$module-everywhere-src-6.12.1.tar.xz"
+            curl --fail --location --retry 3 --proto '=https' --output "$RUNNER_TEMP/$name" "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/$name"
+            echo "$hash  $RUNNER_TEMP/$name" | sha256sum -c -
+          done
+          python3 web-designer/collect_qt_notices.py candidate-notices "$RUNNER_TEMP/qtbase-everywhere-src-6.12.1.tar.xz" "$RUNNER_TEMP/qtsvg-everywhere-src-6.12.1.tar.xz"
+          python3 web-designer/stage_distribution_notices.py browser-site/Lards-Speedometer candidate-notices distribution-review "$RUNNER_TEMP/emsdk" "$GITHUB_SHA"
+          (cd browser-site/Lards-Speedometer && sha256sum -c SHA256SUMS.txt)
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory browser-site > notice-site.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          "$RUNNER_TEMP/browser-tests/bin/python" web-designer/browser_smoke.py
+          curl --fail --silent http://127.0.0.1:8765/Lards-Speedometer/licenses/index.html >/dev/null
+          echo "Candidate notices staged and checked. No binary is uploaded."
       - name: Build separate instrumented browser test target
         run: |
           set -euo pipefail
