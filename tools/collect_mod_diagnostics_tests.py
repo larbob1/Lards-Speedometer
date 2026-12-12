@@ -55,6 +55,40 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(report["log"]["known_message_counts"]["loader_rejection"], 1)
         self.assertNotIn("private", repr(report))
 
+    def test_unprefixed_adapter_messages(self):
+        log = self.root / "loader.log"
+        log.write_text(
+            "Speedometer registration refused: F4 key\n"
+            "Speedometer load failed: initialization exception\n"
+            "Speedometer load refused: adapter state already exists\n"
+            "Speedometer tick failed; disabled until restart\n"
+            "Speedometer overlay failed; disabled until restart\n"
+            "Speedometer configuration could not be saved\n"
+            "Speedometer configuration retry failed\n"
+            "Speedometer configuration retry succeeded\n"
+        )
+        report = log_report(log)
+        self.assertEqual(report["mod_related_lines"], 8)
+        counts = report["known_message_counts"]
+        self.assertEqual(counts["registration_refused"], 1)
+        self.assertEqual(counts["initialization_failure"], 2)
+        self.assertEqual(counts["overlay_or_tick_failure"], 2)
+        self.assertEqual(counts["configuration_save_failure"], 2)
+
+    def test_unattributed_generic_messages_excluded(self):
+        log = self.root / "loader.log"
+        log.write_text(
+            "Other mod: registration refused: F4 key\n"
+            "Native signatures unavailable\n"
+            "Other mod: configuration retry failed\n"
+            "Other mod: tick failed; disabled until restart\n"
+            "Speedometer reading updated\n"
+            "LardsSpeedo: Native signatures unavailable\n"
+        )
+        report = log_report(log)
+        self.assertEqual(report["mod_related_lines"], 1)
+        self.assertEqual(report["known_message_counts"]["native_signatures"], 1)
+
     def test_bounded_log_tail(self):
         log = self.root / "loader.log"
         log.write_bytes(b"LardsSpeedo: failed to load\n" + b"x" * MAX_LOG_TAIL +

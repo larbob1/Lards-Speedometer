@@ -26,10 +26,18 @@ MARKERS = {
     "registration_refused": ("registration refused",),
     "overlay_or_tick_failure": ("overlay failed", "tick failed"),
     "configuration_save_failure": ("configuration could not be saved", "configuration retry failed"),
-    "initialization_failure": ("load failed", "initial theme selection invalid", "mod directory unavailable"),
+    "initialization_failure": ("load failed", "initial theme selection invalid", "mod directory unavailable", "adapter state already exists"),
     "loader_rejection": ("incompatible", "disabled", "rejected", "failed to load", "missing import"),
 }
 MOD_PATTERN = re.compile(r"lard['’]?s[ -]?speedo(?:meter)?", re.I)
+# These are the adapter's own distinctive messages, even if the loader
+# does not include the mod ID. Generic messages still require attribution.
+ADAPTER_PATTERN = re.compile(
+    r"\bspeedometer (?:load (?:refused|failed):|registration refused:|"
+    r"(?:tick|overlay) failed; disabled until restart\b|"
+    r"configuration (?:could not be saved|retry (?:failed|succeeded))\b)",
+    re.I,
+)
 
 
 def checked_file(path, limit):
@@ -74,7 +82,7 @@ def log_report(path):
     counts = {key: 0 for key in MARKERS}
     related = 0
     for line in text.splitlines():
-        if not MOD_PATTERN.search(line) and "speedometer load refused:" not in line.lower():
+        if not MOD_PATTERN.search(line) and not ADAPTER_PATTERN.search(line):
             continue
         related += 1
         lower = line.lower()
