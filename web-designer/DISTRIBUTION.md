@@ -8,14 +8,14 @@ Qt for WebAssembly is statically linked in this build. Qt identifies GPLv3 as an
 
 ## Exact release evidence
 
-- Qt 6.8.3 wasm_singlethread, Emscripten 3.1.56.
+- Current browser CI baseline: Qt 6.12.1 wasm_singlethread, Emscripten 5.0.5. The previous 6.8.3/3.1.56 baseline is historical.
 - Review the actual link command, Qt build configuration, exact linked archives and transitive third-party code. Available archives are not proof of linkage.
 - Inspect the matching Qt SPDX SBOM, source attribution files and license texts, and the relevant Emscripten runtime notices.
-- Verify the exact Qt source package and any vendor patches against the installed binaries. Candidate upstream source: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/ (select the actual linked modules).
+- Verify the exact Qt source package and any vendor patches against the installed binaries. Candidate upstream source: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/ (select the actual linked modules).
 - Preserve original copyright and license notices, Qt loader notices, and relevant bundled font and third-party notices.
 - Provide complete corresponding source for the combined browser release, including the exact project commit, matching Qt sources, any changes, build configuration and build scripts. Make source available to recipients at no charge with clear directions adjacent to the binary, and retain access for as long as required. Verify reproducible rebuild instructions.
 - Include GPLv3 full text and applicable third-party notices in the deployed distribution after review.
-- Review Qt 6.8.3 and Emscripten security advisories for relevant browser build components before public distribution; record mitigation or upgrade.
+- Review Qt 6.12.1 and Emscripten security advisories for relevant browser build components before public distribution; record mitigation or upgrade.
 - Document any remaining obligations, confirm the distribution license with the owner, and only then enable the public site artifact.
 
 ## References
@@ -29,7 +29,7 @@ Qt for WebAssembly is statically linked in this build. Qt identifies GPLv3 as an
 
 This is a technical compliance checklist, not legal advice or a completed compliance determination.
 
-## Qt Base source provenance (initial)
+## Qt Base source provenance (historical baseline)
 
 Official Qt archive: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz
 Official checksum metadata: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz.mirrorlist
@@ -42,3 +42,12 @@ Security review: consult the current https://www.qt.io/security-advisories list.
 ## Verified source evidence and browser regression
 
 Qt Base source archive checksum passed in run 48939239171, artifact 16601677172. This verifies upstream source identity only. In run 48938856444, the instrumented Chromium test progressed through editing, history, reordering, unit switching and invalid filename rejection, then timed out awaiting a real download. The browser download path now uses an immediate Blob/object URL and anchor download with the validated filename and exact serialized bytes, instead of relying on the Qt file save wrapper. The same download assertion remains mandatory. Firefox interaction has not yet been verified. The public site remains blocked pending full interaction and dependency review.
+
+## Updated browser baseline
+
+Run 48939583617 passed the Qt 6.12.1 and Emscripten 5.0.5 evaluation, including Qt Base source verification and browser startup in both Chromium and Firefox. The primary browser CI now uses those versions. Native desktop CI and the published mod remain unchanged. This is not a completed security or license audit.
+
+Qt Base candidate source: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz
+SHA-256: cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53
+
+CI records archive references in generated build commands as review evidence. Archive references alone do not identify all linked members, generated code, or runtime assets. Inspect exact notices and source correspondence before authorizing distribution. Owner approval of the proposed GPLv3 combined application distribution remains outstanding; do not change the MIT project license or enable public binary upload before that decision and review.

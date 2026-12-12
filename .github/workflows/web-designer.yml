@@ -25,23 +25,23 @@ jobs:
       - name: Install single-threaded Qt WASM
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: '6.12.1'
           target: wasm
           arch: wasm_singlethread
           cache: false
       - name: Install matching Emscripten
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch 3.1.56 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
-          "$RUNNER_TEMP/emsdk/emsdk" install 3.1.56
-          "$RUNNER_TEMP/emsdk/emsdk" activate 3.1.56
+          git clone --depth 1 --branch 5.0.5 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 5.0.5
+          "$RUNNER_TEMP/emsdk/emsdk" activate 5.0.5
       - name: Build the existing Qt designer
         run: |
           set -euo pipefail
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           emcc --version
           test -f "$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake"
-          cmake -S . -B build-wasm -G Ninja -DCMAKE_TOOLCHAIN_FILE="$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_PATH" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF
+          cmake -S . -B build-wasm -G Ninja -DCMAKE_TOOLCHAIN_FILE="$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_PATH" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF -DSPEEDO_WEB_TEST=OFF
           cmake --build build-wasm --parallel 2 --target speedo_designer
       - name: Inspect generated browser build
         run: |
@@ -73,6 +73,15 @@ jobs:
           mkdir -p distribution-review
           find "$QT_ROOT_DIR/lib" "$QT_ROOT_DIR/plugins" -type f -name '*.a' -printf '%P\n' | sort > distribution-review/available-static-archives.txt
           ninja -C build-wasm -t commands speedo_designer > distribution-review/build-commands.txt
+          python3 - <<'PY'
+          import pathlib, re
+          path = pathlib.Path("distribution-review")
+          commands = (path / "build-commands.txt").read_text()
+          archives = sorted(set(re.findall(r'[^\s"\x27]+\.a(?=\s|$|"|\x27)', commands)))
+          (path / "link-command-archives.txt").write_text("\n".join(archives) + "\n")
+          print("Archive references in generated build commands (not proof every member is linked):")
+          print("\n".join(archives))
+          PY
           find "$QT_ROOT_DIR" -type f \( -iname '*.spdx' -o -iname '*.spdx.json' -o -iname '*license*' -o -iname '*attribution*' \) -printf '%P\n' | sort > distribution-review/installed-notice-inventory.txt
           if test -d "$QT_ROOT_DIR/sbom"; then
             cp -r "$QT_ROOT_DIR/sbom" distribution-review/qt-sbom
@@ -95,7 +104,9 @@ jobs:
           mkdir -p browser-test-site/Lards-Speedometer
           cp build-web-test/speedo_designer.{html,js,wasm} build-web-test/qtloader.js browser-test-site/Lards-Speedometer/
           cp build-web-test/speedo_designer.html browser-test-site/Lards-Speedometer/index.html
-          if test -f build-web-test/qtlogo.svg; then cp build-web-test/qtlogo.svg browser-test-site/Lards-Speedometer/; fi
+          for file in qtlogo.svg speedo_designer.data; do
+            if test -f "build-web-test/$file"; then cp "build-web-test/$file" browser-test-site/Lards-Speedometer/; fi
+          done
       - name: Test actual browser import and download and Qt editor signals
         run: |
           set -euo pipefail
