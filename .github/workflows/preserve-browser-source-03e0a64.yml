@@ -1,0 +1,67 @@
+name: Preserve reviewed browser source 03e0a64
+
+on:
+  push:
+    branches: [Dev]
+    paths:
+      - '.github/workflows/preserve-browser-source-03e0a64.yml'
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: preserve-browser-source-03e0a64
+  cancel-in-progress: false
+
+jobs:
+  preserve:
+    if: github.repository == 'larbob1/Lards-Speedometer' && github.ref == 'refs/heads/Dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: larbob1/Lards-Speedometer
+    steps:
+      - name: Validate and preserve exact source-only evidence in a draft release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=browser-source-03e0a64
+          sha=03e0a640e9bea61abdb8117fc6bbdad2f45ea58e
+          run=49030935177
+          repo="$GH_REPO"
+          work="$(mktemp -d)"
+          cd "$work"
+
+          gh api "repos/$repo/actions/runs/$run" |
+            jq -e --arg sha "$sha" '.head_sha == $sha and .head_branch == "Dev" and .event == "push" and .status == "completed" and .conclusion == "success" and .path == ".github/workflows/web-source-rebuild.yml"'
+          gh api --paginate "repos/$repo/releases?per_page=100" |
+            jq -s -e --arg tag "$tag" 'add | all(.tag_name != $tag)'
+          # Refuse an existing tag even if there is no release. Never overwrite.
+          tags="$(gh api --paginate "repos/$repo/tags?per_page=100" | jq -s -r 'add | .[].name')"
+          if grep -Fxq "$tag" <<< "$tags"; then
+            echo "Preservation tag already exists; manual review required."
+            exit 1
+          fi
+
+          fetch_artifact() {
+            local id="$1" name="$2" digest="$3" filename="$4"
+            gh api "repos/$repo/actions/artifacts/$id" |
+              jq -e --arg name "$name" --arg digest "sha256:$digest" --arg sha "$sha" --argjson run "$run" '.name == $name and .expired == false and .digest == $digest and .workflow_run.id == $run and .workflow_run.head_sha == $sha'
+            gh api "repos/$repo/actions/artifacts/$id/zip" > "$filename"
+            printf '%s  %s\n' "$digest" "$filename" | sha256sum -c -
+            unzip -tq "$filename"
+          }
+          source=github-actions-artifact-16641183058.zip
+          evidence=github-actions-artifact-16640454748.zip
+          fetch_artifact 16641183058 web-designer-source-inputs 287b5120faf8a9e23dbc2993ec09ef9a10dc06d336e829d9acf6ae2aece4993a "$source"
+          fetch_artifact 16640454748 qt-source-rebuild-evidence f79525943588752e62c203b6f521e7c25f6eaf2db631f7436f53d2b903da25eb "$evidence"
+
+          gh release create "$tag" "$source" "$evidence" \
+            --repo "$repo" --target "$sha" --draft \
+            --title "Browser source preservation (03e0a64)" \
+            --notes "Source and build evidence only. Not approved for binary distribution or deployment. This draft is not a public corresponding-source offer."
+          gh release view "$tag" --repo "$repo" --json isDraft,tagName,assets |
+            jq -e --arg tag "$tag" --arg source "$source" --arg evidence "$evidence" '.isDraft and .tagName == $tag and ([.assets[].name] | sort) == ([$source,$evidence] | sort)'
+          echo "Draft source backup created and verified. Do not publish automatically."
