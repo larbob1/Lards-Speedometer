@@ -1,5 +1,6 @@
 """Browser integration using Qt widget signals; test-only WASM, never deployed."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import traceback
 from playwright.sync_api import sync_playwright
 
@@ -49,15 +50,25 @@ def exercise(page):
     assert len(data) <= 8192
 
     def import_data(payload):
-        with page.expect_file_chooser(timeout=15000) as chooser:
-            cmd(0)
-        chooser.value.set_files({"name": "Probe.speedo", "mimeType": "text/plain", "buffer": payload})
+        # Use an actual filesystem file in both engines rather than a
+        # synthetic in-memory FileList. Keep it alive until completion.
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "Probe.speedo"
+            path.write_bytes(payload)
+            with page.expect_file_chooser(timeout=15000) as chooser:
+                cmd(0)
+            picker = page.locator("#speedo-import-picker")
+            picker.wait_for(state="attached", timeout=15000)
+            chooser.value.set_files(str(path))
+            picker.wait_for(state="detached", timeout=15000)
 
     import_data(b"x" * 8193)
     wait("window.__speedoTestSnapshot.status.includes('8 KiB')")
+    print("Oversized import rejected without replacing editor state", flush=True)
     assert snapshot()["theme"] == reordered
     import_data(b"version 2\n")
     wait("window.__speedoTestSnapshot.status.includes('Invalid theme')")
+    print("Invalid theme rejected without replacing editor state", flush=True)
     assert snapshot()["theme"] == reordered
     cmd(13)
     cmd(10, 0)

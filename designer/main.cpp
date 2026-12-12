@@ -56,16 +56,20 @@ EM_JS(void, speedo_pick_file, (), {
     input.style.display = 'none';
     input.id = 'speedo-import-picker';
     let finished = false;
+    let reading = false;
     const done = (result, size = 0) => {
         if (finished) return;
         finished = true;
         input.remove();
         Module['_speedo_import_complete'](result, size);
     };
-    input.addEventListener('cancel', () => done(0), {once:true});
-    input.addEventListener('change', async () => {
+    // Some browsers emit both input and change for the same selection.
+    // Process it once; a cancellation must not interrupt an active read.
+    const selected = async () => {
+        if (finished || reading) return;
         const file = input.files && input.files[0];
-        if (!file) { done(0); return; }
+        if (!file) return;
+        reading = true;
         if (file.size > 8192) { done(-1); return; }
         try {
             const bytes = new Uint8Array(await file.arrayBuffer());
@@ -73,6 +77,14 @@ EM_JS(void, speedo_pick_file, (), {
             HEAPU8.set(bytes, Module['_speedo_import_buffer']());
             done(1, bytes.length);
         } catch (_) { done(-2); }
+    };
+    input.addEventListener('input', selected);
+    input.addEventListener('change', selected);
+    input.addEventListener('cancel', () => {
+        if (!finished && !reading) {
+            if (input.files && input.files.length) selected();
+            else done(0);
+        }
     }, {once:true});
     document.body.appendChild(input);
     try { input.click(); } catch (_) { done(-2); }

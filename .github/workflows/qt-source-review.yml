@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Verify Qt Base source archive
+      - name: Verify Qt Base and Qt SVG source archives
         run: |
           set -euo pipefail
           mkdir -p source-review
@@ -25,10 +25,17 @@ jobs:
           tar -tJf "$RUNNER_TEMP/$name" > "$RUNNER_TEMP/qtbase-files.txt"
           grep -Ei '/(LICENSES/|qt_attribution\.json$|REUSE\.toml$)' "$RUNNER_TEMP/qtbase-files.txt" > source-review/qtbase-notice-paths.txt
           test -s source-review/qtbase-notice-paths.txt
-          echo "Upstream archive identity verified; binary correspondence and complete linked-module review are still required." > source-review/STATUS.txt
+          name=qtsvg-everywhere-src-6.12.1.tar.xz
+          curl --fail --location --retry 3 --proto '=https' --output "$RUNNER_TEMP/$name" "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/$name"
+          echo "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1  $name" > source-review/QTSVG-SHA256SUMS.txt
+          (cd "$RUNNER_TEMP" && sha256sum -c "$GITHUB_WORKSPACE/source-review/QTSVG-SHA256SUMS.txt")
+          tar -tJf "$RUNNER_TEMP/$name" > "$RUNNER_TEMP/qtsvg-files.txt"
+          grep -Ei '/(LICENSES/|qt_attribution\.json$|REUSE\.toml$)' "$RUNNER_TEMP/qtsvg-files.txt" > source-review/qtsvg-notice-paths.txt
+          test -s source-review/qtsvg-notice-paths.txt
+          echo "Qt Base and Qt SVG upstream archive identities verified; binary correspondence and complete linked-module review are still required." > source-review/STATUS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: qtbase-source-provenance
+          name: qt-source-provenance
           path: source-review/
           if-no-files-found: error
           retention-days: 14

@@ -51,3 +51,9 @@ Qt Base candidate source: https://download.qt.io/official_releases/qt/6.12/6.12.
 SHA-256: cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53
 
 CI records archive references in generated build commands as review evidence. Archive references alone do not identify all linked members, generated code, or runtime assets. Inspect exact notices and source correspondence before authorizing distribution. Owner approval of the project license transition is recorded. Do not enable public binary upload before dependency, notices and corresponding-source review is complete.
+
+## GPLv3 validation and source inventory
+
+At b9af65cfb101d84d5c52de04fc6ee1452eedf1a1, run 48939972617 passed the interaction suite in both engines. After the GPL transition, run 48940564532 passed production startup and Chromium interaction, but Firefox timed out waiting for the oversized-file import rejection. The correction processes both input and change events once and avoids cancelling a read in progress. Tests now exercise actual temporary files. The intermittent failure remains open until the corrected candidate passes.
+
+The generated link command references Qt Core, Gui, Widgets, OpenGL, SVG, qwasm, qsvgicon, qgif, qico, qjpeg, qsvg and bundled FreeType, HarfBuzz, libjpeg, libpng, PCRE2 and zlib. These are archive references rather than proof of every linked object. Qt SVG source is therefore included in the source provenance gate in addition to Qt Base. The official Qt SVG 6.12.1 archive is https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz (SHA-256 6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1). Qt and Emscripten notices, complete corresponding source availability and exact binary correspondence remain open. No public binary upload is authorized.
