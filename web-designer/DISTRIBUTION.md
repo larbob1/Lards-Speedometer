@@ -28,3 +28,13 @@ Qt for WebAssembly is statically linked in this build. Qt identifies GPLv3 as an
 - https://wiki.qt.io/SBOM
 
 This is a technical compliance checklist, not legal advice or a completed compliance determination.
+
+## Qt Base source provenance (initial)
+
+Official Qt archive: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz
+Official checksum metadata: https://download.qt.io/archive/qt/6.8/6.8.3/submodules/qtbase-everywhere-src-6.8.3.tar.xz.mirrorlist
+SHA-256: 56001b905601bb9023d399f3ba780d7fa940f3e4861e496a7c490331f49e0b80
+
+A separate CI job downloads and verifies this candidate upstream source archive and records attribution file paths. The result does not yet prove that the installed Qt kit was built from exactly these sources, that Qt Base is the only source dependency, or that all notices are included. The source archive will need durable distribution alongside the final binary, not only an expiring CI artifact.
+
+Security review: consult the current https://www.qt.io/security-advisories list. Qt 6.8.3 predates later Qt Base fixes, including CVE-2025-5455 (data URL handling) and CVE-2026-131915 (XML reader); applicability to the actual browser target is not yet established. The editor imports bounded plain-text .speedo records, not user-supplied SVG/XML/URLs. This narrows direct application input but does not constitute a complete Qt attack-surface review. Assess linked features, and select an appropriate maintained or patched Qt build before publication if needed. Do not equate passing tests with security clearance.
