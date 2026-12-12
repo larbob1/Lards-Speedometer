@@ -40,6 +40,10 @@ class PackageTests(unittest.TestCase):
         self.assertIn("Lard's Speedo Designer", (self.site / "index.html").read_text())
         self.assertTrue((self.site / ".nojekyll").exists())
         self.assertIn(SHA, (self.site / "BUILD.txt").read_text())
+        self.assertIn('href="source.html"', (self.site / "index.html").read_text())
+        source_page = (self.site / "source.html").read_text()
+        self.assertIn(SHA, source_page)
+        self.assertIn("qtsvg-everywhere-src-6.12.1.tar.xz", source_page)
         self.assertIn(SHA, (self.site / "PROJECT-SOURCE.txt").read_text())
         self.assertTrue((self.site / "LICENSE-MIT-legacy.txt").exists())
         for line in (self.site / "SHA256SUMS.txt").read_text().splitlines():

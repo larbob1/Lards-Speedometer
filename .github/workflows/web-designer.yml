@@ -86,6 +86,14 @@ jobs:
           if test -d "$QT_ROOT_DIR/sbom"; then
             cp -r "$QT_ROOT_DIR/sbom" distribution-review/qt-sbom
           fi
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcc --version > distribution-review/emscripten-version.txt
+          git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD > distribution-review/emsdk-commit.txt
+          cp "$RUNNER_TEMP/emsdk/emscripten-releases-tags.json" distribution-review/
+          for f in LICENSE LICENSE.TXT LICENSE.txt; do
+            if test -f "$EMSDK/upstream/emscripten/$f"; then cp "$EMSDK/upstream/emscripten/$f" "distribution-review/emscripten-$f"; fi
+          done
+          find "$EMSDK/upstream/emscripten" -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \) -printf '%P\n' | sort > distribution-review/emscripten-notice-paths.txt
           cp browser-site/Lards-Speedometer/BUILD.txt browser-site/Lards-Speedometer/SHA256SUMS.txt distribution-review/
           du -ah browser-site/Lards-Speedometer > distribution-review/site-sizes.txt
           echo 'Review evidence only. No distributable binary is uploaded.'

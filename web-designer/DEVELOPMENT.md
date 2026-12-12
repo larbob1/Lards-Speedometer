@@ -1,6 +1,6 @@
 # Browser designer: Qt WebAssembly port
 
-Status: Qt 6.12.1 evaluation passed compilation, upstream source checksum and Chromium/Firefox startup at commit d74302fd3a4a0b8e938274337576c82a6bc1d67b, run 48939583617. The browser CI baseline is now upgraded; full interaction validation and distribution review remain open. No deployment.
+Status: GPLv3 build at 9b6c64426ba6aa9f17c38262e25ba2c295992406 passed production startup, browser editor interaction and file round-trip checks in both Chromium and Firefox (run 48941370344). Qt Base and Qt SVG source archive checksums passed (run 48941370326). Additional usability checks and distribution review remain open. No deployment.
 
 ## Design
 
@@ -22,7 +22,8 @@ Serve generated HTML/JS/WASM via a local HTTP server, not file://. The compile-o
 - [x] WASM compilation succeeds and generated loader files are complete.
 - [x] Native designer tests passed on Windows and Linux at commit 0ce69762c134aebc6ed26642f4c1ed3785f9f961, run 48918866762.
 - [x] Browser launch in Chromium and Firefox under repository subpath.
-- [ ] Browser import size preflight, cancellation, export and reimport; compare canonical files to runtime parser.
+- [x] Browser import size preflight, invalid file rejection, export and reimport of canonical files in Chromium and Firefox.
+- [ ] Exercise native browser file-picker cancellation and reopen.
 - [ ] Exercise all layer types and templates, preview at both units, history and reorder, color picker, invalid input, unsaved-change handling and keyboard controls.
 - [ ] Verify standard browser tab closure warning and browser download behavior; document limitations.
 - [ ] Review exact Qt static-link distribution obligations (including matching corresponding source, notices and user relinking/rebuild requirements as applicable), dependency inventory and licenses. No public WASM artifact until reviewed.

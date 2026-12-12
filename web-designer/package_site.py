@@ -1,6 +1,7 @@
 """Assemble a production-shaped site without publishing any binary."""
 import argparse
 import hashlib
+import html
 import re
 import shutil
 from pathlib import Path
@@ -38,7 +39,31 @@ if "qtloader.js" not in page or "speedo_designer.js" not in page:
 if not re.search(r"</head\s*>", page, flags=re.I):
     raise SystemExit("Missing HTML head")
 page = re.sub(r"</head\s*>", '<meta name="description" content="Create custom speedometers in your browser.">\n</head>', page, count=1, flags=re.I)
+# Keep the editor as the landing page. The small source link is outside
+# the Qt widget tree and remains usable during application startup.
+source_link = '<a href="source.html" id="speedo-source-link" style="position:fixed;top:4px;right:8px;z-index:9999;background:#fff;color:#222;padding:4px 8px;font:12px system-ui;border:1px solid #888;border-radius:4px" target="_blank" rel="noopener">Source &amp; licenses</a>'
+page, count = re.subn(r"</body\s*>", lambda match: source_link + "\n" + match.group(0), page, count=1, flags=re.I)
+if count != 1:
+    raise SystemExit("Missing HTML body")
 (args.site / "index.html").write_text(page, encoding="utf-8")
+commit = html.escape(args.commit)
+(args.site / "source.html").write_text(f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source and licenses | Lard's Speedo Designer</title>
+<style>body{{font:16px/1.6 system-ui,sans-serif;max-width:740px;margin:3rem auto;padding:0 1rem}}a{{overflow-wrap:anywhere}}code{{overflow-wrap:anywhere}}</style></head>
+<body><p><a href="./">Return to designer</a></p><h1>Source and licenses</h1>
+<p>Lard's Speedo Designer is free and open-source software under GNU GPL version 3 only.</p>
+<p><a href="PROJECT-LICENSE.txt">GPLv3 license</a> · <a href="NOTICE.md">Project notices</a> · <a href="LICENSE-MIT-legacy.txt">Historical MIT notice</a></p>
+<h2>Project source</h2><p>Build commit: <code>{commit}</code></p>
+<p><a href="https://github.com/larbob1/Lards-Speedometer/archive/{commit}.tar.gz">Download project source</a> · <a href="https://github.com/larbob1/Lards-Speedometer/blob/{commit}/web-designer/DEVELOPMENT.md">Build instructions</a></p>
+<h2>Dependency source candidates</h2><p>Qt 6.12.1, Emscripten 5.0.5, single-threaded.</p>
+<ul><li><a href="https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz">Qt Base 6.12.1</a></li>
+<li><a href="https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz">Qt SVG 6.12.1</a></li>
+<li><a href="https://github.com/emscripten-core/emscripten/tree/5.0.5">Emscripten 5.0.5 source</a></li>
+<li><a href="https://github.com/emscripten-core/emsdk/tree/5.0.5">Emscripten SDK build tool</a></li></ul>
+<p>This staging page is not a completed corresponding-source offer. Exact dependency correspondence, notices and release approval remain required before public distribution.</p>
+<p><a href="SHA256SUMS.txt">Build checksums</a></p></body></html>
+""", encoding="utf-8")
 (args.site / ".nojekyll").touch()
 (args.site / "BUILD.txt").write_text(f"Source: {args.commit}\nQt 6.12.1 / Emscripten 5.0.5 / single-threaded\n", encoding="utf-8")
 shutil.copyfile("LICENSE", args.site / "PROJECT-LICENSE.txt")

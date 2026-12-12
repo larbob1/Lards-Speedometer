@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/qt-source-review.yml'
       - 'web-designer/DISTRIBUTION.md'
+      - 'web-designer/collect_qt_notices.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +33,7 @@ jobs:
           tar -tJf "$RUNNER_TEMP/$name" > "$RUNNER_TEMP/qtsvg-files.txt"
           grep -Ei '/(LICENSES/|qt_attribution\.json$|REUSE\.toml$)' "$RUNNER_TEMP/qtsvg-files.txt" > source-review/qtsvg-notice-paths.txt
           test -s source-review/qtsvg-notice-paths.txt
+          python3 web-designer/collect_qt_notices.py source-review/notices "$RUNNER_TEMP/qtbase-everywhere-src-6.12.1.tar.xz" "$RUNNER_TEMP/qtsvg-everywhere-src-6.12.1.tar.xz"
           echo "Qt Base and Qt SVG upstream archive identities verified; binary correspondence and complete linked-module review are still required." > source-review/STATUS.txt
       - uses: actions/upload-artifact@v4
         with:
