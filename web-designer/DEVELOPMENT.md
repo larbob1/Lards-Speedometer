@@ -27,7 +27,7 @@ Serve generated HTML/JS/WASM via a local HTTP server, not file://. The compile-o
 - [ ] Exercise all layer types and templates, preview at both units, history and reorder, color picker, invalid input, unsaved-change handling and keyboard controls.
 - [ ] Verify standard browser tab closure warning and browser download behavior; document limitations.
 - [ ] Review exact Qt static-link distribution obligations (including matching corresponding source, notices and user relinking/rebuild requirements as applicable), dependency inventory and licenses. No public WASM artifact until reviewed.
-- [ ] Promote a validated static site with index.html at its root as speedo-web-designer-site, in a successful Dev push workflow named Web designer checks.
+- [ ] Reconcile main's obsolete workflow-name requirement with the reviewed source-built workflow and its eventual approved site artifact. Do not rename or substitute a metadata-only artifact to bypass this gate.
 - [ ] Manually dispatch the existing gated Pages workflow on main with the reviewed Dev SHA and CI run ID. Verify deployed URL before linking from public README.
 
 The intended address is https://larbob1.github.io/Lards-Speedometer/. The experimental mod release remains independent of this milestone.
@@ -45,3 +45,9 @@ See [DISTRIBUTION.md](DISTRIBUTION.md) for the release review.
 ## Integrated candidate
 
 Run 48942607955 passed the full browser suite and integrated notice staging. Run 48942861983 passed the integrated package again but had an intermittent Firefox invalid-filename status failure. Test-only synchronous state capture and an explicit rejection check are under validation. Production code paths remain unchanged. Release is still gated.
+
+## Production acceptance handoff
+
+The source-built run 49017484682 passed the complete automated interaction suite and verified a 335-file staged site. The production WASM target is separate from the instrumented target, which must never be published. The source-built job currently retains evidence only. For manual acceptance, use a locally built production site (SPEEDO_WEB_TEST=OFF) from the exact reviewed revision; serve it through HTTP under /Lards-Speedometer/. Do not use the public Pages URL as evidence until deployment is verified.
+
+Record the exact source SHA, browser/version, OS, viewport and result. Use normal mouse and keyboard interaction rather than the instrumented test driver. Check startup, scrolling at small/large viewport, all layer types and templates, preview units, drag and property editing, color picker, keyboard shortcuts, undo/redo, invalid filename rejection, actual file download, import/cancel/reopen, dirty-state warning and round trip. Verify the source/license links and note browser warning/download limitations. Do not mark a case passed solely because the corresponding instrumented test succeeded. Review complete corresponding source and applicable dependency terms before any public WASM upload.
