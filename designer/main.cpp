@@ -1,11 +1,15 @@
 #include "lards_speedo/designer.hpp"
 #include "lards_speedo/render.hpp"
 #include <QApplication>
+#include <QCloseEvent>
+#include <QMessageBox>
+#include <QStringList>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QDir>
 #include "lards_speedo/theme_filename.hpp"
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -21,6 +25,7 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QDebug>
 #include <QSpinBox>
 #include <QVBoxLayout>
@@ -84,6 +89,7 @@ public:
     int mph=87;
     Unit unit=Unit::mph;
     std::function<void(bool)> edit_done;
+    std::function<bool()> begin_drag;
     void cancel_drag(){draft_.reset();update();}
 protected:
     void paintEvent(QPaintEvent*) override{
@@ -108,6 +114,7 @@ protected:
     }
     void mousePressEvent(QMouseEvent* event) override{
         if(event->button()!=Qt::LeftButton||selected<0||std::size_t(selected)>=d_.theme().count)return;
+        if(begin_drag&&!begin_drag())return;
         const auto& l=d_.theme().layers[std::size_t(selected)];
         const auto v=view();const auto pt=event->position();
         const double dx=pt.x()-(v.x+l.x*v.scale),dy=pt.y()-(v.y+l.y*v.scale);
@@ -135,7 +142,7 @@ protected:
     }
 private:
     Viewport view() const {
-        const float scale=std::max(0.1f,std::min((width()-24)/200.0f,(height()-24)/120.0f));
+        const float scale=std::clamp(std::min((width()-24)/200.0f,(height()-24)/120.0f),0.1f,10.0f);
         return {(width()-200*scale)/2,(height()-120*scale)/2,scale,1};
     }
     Designer& d_;std::optional<Layer> draft_;Layer original_{};QPointF origin_;float drag_scale_=1;
@@ -183,31 +190,50 @@ public:
         range_=new QSpinBox;range_->setRange(10,1000);form->addRow("Gauge range MPH",range_);
         auto* set_range=new QPushButton("Apply gauge range");right->addWidget(set_range);
         right->addStretch();
-        status_=new QLabel;root->addWidget(status_);
-        connect(layers_,&QListWidget::currentRowChanged,this,[this](int i){canvas_->cancel_drag();canvas_->selected=i;inspect();canvas_->update();});
-        connect(add,&QPushButton::clicked,this,[this]{const bool ok=designer_.add(starter(static_cast<LayerKind>(kinds_->currentIndex())));finish(ok,ok?int(designer_.theme().count)-1:layers_->currentRow());});
-        connect(remove,&QPushButton::clicked,this,[this]{const int i=layers_->currentRow();finish(i>=0&&designer_.remove(std::size_t(i)),i);});
+        status_=new QLabel;status_->setWordWrap(true);root->addWidget(status_);
+        connect(layers_,&QListWidget::currentRowChanged,this,[this](int i){
+            const int previous=canvas_->selected;
+            if(!apply_pending()){
+                const QSignalBlocker block(layers_);layers_->setCurrentRow(previous);return;
+            }
+            canvas_->cancel_drag();canvas_->selected=i;inspect();canvas_->update();});
+        connect(add,&QPushButton::clicked,this,[this]{
+            if(!apply_pending())return;
+            const bool ok=designer_.add(starter(static_cast<LayerKind>(kinds_->currentIndex())));
+            finish(ok,ok?int(designer_.theme().count)-1:layers_->currentRow());
+        });
+        connect(remove,&QPushButton::clicked,this,[this]{
+            if(!apply_pending())return;
+            const int i=layers_->currentRow();
+            finish(i>=0&&designer_.remove(std::size_t(i)),i);
+        });
         connect(up,&QPushButton::clicked,this,[this]{move(-1);});
         connect(down,&QPushButton::clicked,this,[this]{move(1);});
         connect(undo_,&QPushButton::clicked,this,[this]{finish(designer_.undo(),layers_->currentRow());});
         connect(redo_,&QPushButton::clicked,this,[this]{finish(designer_.redo(),layers_->currentRow());});
-        connect(reset,&QPushButton::clicked,this,[this]{Designer fresh;finish(designer_.replace_theme(fresh.theme()),0);});
+        connect(reset,&QPushButton::clicked,this,[this]{
+            if(!confirm_replace())return;
+            Designer fresh;
+            finish(designer_.replace_theme(fresh.theme()),0);
+        });
         connect(slider,&QSlider::valueChanged,this,[this,reading](int n){canvas_->mph=n;reading->setText(QString::number(n));canvas_->update();});
         connect(units,&QComboBox::currentIndexChanged,this,[this](int n){canvas_->unit=n?Unit::kmh:Unit::mph;canvas_->update();});
         connect(picker,&QPushButton::clicked,this,[this]{bool ok=false;auto c=color_->text().toUInt(&ok,16);
             const auto selected=QColorDialog::getColor(ok?color_of(c):QColor(Qt::white),this,"Layer color",QColorDialog::ShowAlphaChannel);
             if(selected.isValid())color_->setText(QString("%1").arg(packed(selected),8,16,QChar('0')));});
         connect(apply,&QPushButton::clicked,this,[this]{apply_properties();});
-        connect(set_range,&QPushButton::clicked,this,[this]{finish(designer_.set_range(unsigned(range_->value())),layers_->currentRow());});
+        connect(set_range,&QPushButton::clicked,this,[this]{if(apply_pending())finish(true,layers_->currentRow());});
         connect(use_preset,&QPushButton::clicked,this,[this,presets]{
             constexpr std::array<Theme,4> choices={Theme::digital_sport,Theme::classic_analog,Theme::minimal,Theme::vice_neon};
             const auto i=presets->currentIndex();
-            if(i>=0&&std::size_t(i)<choices.size())finish(designer_.use_template(choices[std::size_t(i)]),0);
+            if(i>=0&&std::size_t(i)<choices.size()&&confirm_replace())finish(designer_.use_template(choices[std::size_t(i)]),0);
         });
         connect(open,&QPushButton::clicked,this,[this]{import_file();});
         connect(save,&QPushButton::clicked,this,[this]{export_file();});
+        canvas_->begin_drag=[this]{return apply_pending();};
         canvas_->edit_done=[this](bool ok){finish(ok,layers_->currentRow());};
         refresh(0);
+        saved_text_=designer_.export_text();
     }
     // Exercise the same widget signals and file operations as the editor.
     // Only the interactive file-picker dialogs are bypassed in CI.
@@ -221,6 +247,13 @@ public:
         const auto verify=[](bool ok,const char* label){
             if(!ok)qWarning("Designer smoke failed: %s",label);
             return ok;
+        };
+        const auto discard_next=[this]{
+            if(designer_.export_text()!=saved_text_||field_values()!=inspected_values_)
+                QTimer::singleShot(0,[]{
+                    if(auto* box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                        box->button(QMessageBox::Discard)->click();
+                });
         };
         if(!verify(layers_->count()==2,"initial layers"))return false;
         kinds_->setCurrentIndex(static_cast<int>(LayerKind::rectangle));
@@ -242,6 +275,7 @@ public:
         if(!verify(export_path(filename),"export file"))return false;
         if(!verify(!export_path(folder.filePath("Invalid Name.speedo"))&&!QFileInfo::exists(folder.filePath("Invalid Name.speedo")),"reject incompatible filename"))return false;
         if(!verify(press("New")&&layers_->count()==2,"new design"))return false;
+        discard_next();
         if(!verify(import_path(filename)&&designer_.export_text()==saved&&layers_->count()==3,"reimport exported design"))return false;
         QFile invalid(folder.filePath("Bad.speedo"));
         if(!verify(invalid.open(QIODevice::WriteOnly),"create invalid fixture"))return false;
@@ -251,6 +285,7 @@ public:
             if(combo->count()==4&&combo->itemText(0)=="Digital Sport"){
                 constexpr std::array<int,4> counts={4,15,2,5};
                 for(int i=0;i<4;++i){
+                    discard_next();
                     combo->setCurrentIndex(i);
                     if(!verify(press("Use template")&&layers_->count()==counts[std::size_t(i)],"choose template"))return false;
                 }
@@ -263,7 +298,29 @@ public:
         QPixmap preview(size());render(&preview);
         return verify(!preview.isNull(),"render edited preview");
     }
+protected:
+    void closeEvent(QCloseEvent* event) override{
+        if(confirm_replace())event->accept();else event->ignore();
+    }
 private:
+    QStringList field_values() const{
+        QStringList values;
+        for(auto* field:fields_)values.append(field->text());
+        values.append(text_->text());values.append(color_->text());values.append(range_->text());
+        return values;
+    }
+    bool confirm_replace(){
+        if(designer_.export_text()==saved_text_&&field_values()==inspected_values_)return true;
+        const auto choice=QMessageBox::warning(this,"Unsaved design",
+            "Export your changes before continuing?",
+            QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel,QMessageBox::Cancel);
+        if(choice==QMessageBox::Save)return export_file();
+        return choice==QMessageBox::Discard;
+    }
+    bool apply_pending(){
+        if(field_values()==inspected_values_)return true;
+        return apply_properties();
+    }
     static QPushButton* button(const char* text,QHBoxLayout* row){auto* b=new QPushButton(text);row->addWidget(b);return b;}
     void refresh(int selected){
         canvas_->cancel_drag();
@@ -277,12 +334,13 @@ private:
     }
     void finish(bool ok,int row){refresh(row);status_->setText(ok?"Design updated":"Edit rejected; previous design retained");}
     void move(int delta){
+        if(!apply_pending())return;
         const int from=layers_->currentRow(),to=from+delta;
         const bool ok=from>=0&&to>=0&&designer_.reorder(std::size_t(from),std::size_t(to));
         finish(ok,ok?to:from);
     }
     void inspect(){
-        const int i=layers_->currentRow();if(i<0||std::size_t(i)>=designer_.theme().count)return;
+        const int i=canvas_->selected;if(i<0||std::size_t(i)>=designer_.theme().count)return;
         const auto& l=designer_.theme().layers[std::size_t(i)];
         const int values[]={l.x,l.y,l.a,l.b,l.c,l.d};
         const char* labels[]={"X","Y","Font size","B","C","D"};int used=3;
@@ -293,22 +351,35 @@ private:
         for(int j=0;j<6;++j){fields_[j]->setValue(values[j]);fields_[j]->setEnabled(j<used);field_labels_[j]->setText(labels[j]);}
         text_->setText(QString::fromLatin1(l.text.data()));text_->setEnabled(l.kind==LayerKind::text);
         color_->setText(QString("%1").arg(l.color,8,16,QChar('0')));
+        inspected_values_=field_values();
     }
-    void apply_properties(){
-        const int i=layers_->currentRow();if(i<0)return;
-        Layer l=designer_.theme().layers[std::size_t(i)];
+    bool apply_properties(){
+        const int i=canvas_->selected;if(i<0)return false;
+        // Interpret typed spin-box values before reading value().
+        for(auto* field:fields_)field->interpretText();
+        range_->interpretText();
+        auto candidate=designer_.theme();
+        Layer& l=candidate.layers[std::size_t(i)];
         bool ok=false;const auto rgba=color_->text().toUInt(&ok,16);
-        if(!ok||color_->text().size()!=8){status_->setText("Use eight hexadecimal RGBA digits");return;}
+        if(!ok||color_->text().size()!=8){status_->setText("Use eight hexadecimal RGBA digits");return false;}
         l.color=rgba;
         int* fields[]={&l.x,&l.y,&l.a,&l.b,&l.c,&l.d};
         for(int j=0;j<6;++j)*fields[j]=fields_[j]->value();
         if(l.kind==LayerKind::text){
             const auto str=text_->text().toLatin1();
-            if(QString::fromLatin1(str)!=text_->text()){status_->setText("Text must be printable ASCII");return;}
             l.text.fill(0);std::copy_n(str.constData(),std::min<int>(15,str.size()),l.text.begin());
+            if(QString::fromLatin1(str)!=text_->text()||!theme_detail::label_valid(l)||
+                text_->text().trimmed()!=text_->text()){
+                status_->setText("Text requires 1-15 printable ASCII characters without outer whitespace");return false;
+            }
         }
-        const bool changed=designer_.edit(std::size_t(i),l);
-        if(changed)finish(true,i);else status_->setText("Invalid properties; correct them and apply again");
+        const auto error=theme_detail::layer_error(l);
+        if(!error.empty()){status_->setText(QString::fromUtf8(error.data(),int(error.size())));return false;}
+        candidate.max_mph=unsigned(range_->value());
+        if(!designer_.replace_theme(candidate))return false;
+        inspected_values_=field_values();
+        undo_->setEnabled(designer_.can_undo());redo_->setEnabled(designer_.can_redo());
+        canvas_->update();status_->setText("Design updated");return true;
     }
     void import_file(){
         const auto path=QFileDialog::getOpenFileName(this,"Import speedometer",{},"Speedometer (*.speedo)");
@@ -319,22 +390,31 @@ private:
         if(!file.open(QIODevice::ReadOnly)){status_->setText("Cannot open theme");return false;}
         const auto bytes=file.read(8193);
         if(file.error()!=QFileDevice::NoError||bytes.size()>8192||!file.atEnd()){status_->setText("Unreadable or oversized theme");return false;}
-        const bool ok=designer_.import_text(std::string_view(bytes.constData(),std::size_t(bytes.size())));
-        finish(ok,0);return ok;
+        CustomTheme candidate;std::size_t line=0;
+        if(!parse_custom_theme(std::string_view(bytes.constData(),std::size_t(bytes.size())),candidate,&line)){
+            status_->setText(QString("Invalid theme at line %1. Require version 1, known records and valid geometry.").arg(qulonglong(line)));
+            return false;
+        }
+        if(!confirm_replace())return false;
+        const bool ok=designer_.replace_theme(candidate);
+        finish(ok,0);
+        if(ok)saved_text_=designer_.export_text();
+        return ok;
     }
-    void export_file(){
+    bool export_file(){
+        if(!apply_pending())return false;
         QFileDialog dialog(this,"Export speedometer");
         dialog.setAcceptMode(QFileDialog::AcceptSave);
         dialog.setFileMode(QFileDialog::AnyFile);
         dialog.setNameFilter("Speedometer (*.speedo)");
         dialog.setDefaultSuffix("speedo");
         dialog.selectFile("My-Speedometer.speedo");
-        if(dialog.exec()!=QDialog::Accepted)return;
+        if(dialog.exec()!=QDialog::Accepted)return false;
         const auto paths=dialog.selectedFiles();
-        if(paths.size()!=1)return;
-        if(!paths.front().isEmpty())export_path(paths.front());
+        return paths.size()==1&&!paths.front().isEmpty()&&export_path(paths.front());
     }
     bool export_path(const QString& path){
+        if(!apply_pending())return false;
         // Never report a successful export for a filename the mod ignores.
         // Reject rather than silently rename: the dialog's overwrite prompt
         // applies to the original path.
@@ -345,14 +425,22 @@ private:
         if(!valid_theme_filename(std::string_view(filename.constData(),std::size_t(filename.size())))){
             status_->setText("Use 1-64 letters, digits, hyphens or underscores before .speedo; avoid reserved names");return false;
         }
+        const QFileInfo destination(path);
+        for(const auto& existing:destination.dir().entryList(QDir::Files|QDir::Hidden|QDir::System)){
+            if(existing!=destination.fileName()&&existing.compare(destination.fileName(),Qt::CaseInsensitive)==0){
+                status_->setText("Rename the theme to avoid a filename case conflict with "+existing);return false;
+            }
+        }
         const auto bytes=designer_.export_text();
         QSaveFile file(path);file.setDirectWriteFallback(false);
         if(bytes.empty()||!file.open(QIODevice::WriteOnly)||
             file.write(bytes.data(),qint64(bytes.size()))!=qint64(bytes.size())||!file.commit()){
             status_->setText("Export failed");return false;
         }
+        saved_text_=bytes;
         status_->setText("Theme exported");return true;
     }
+    std::string saved_text_;QStringList inspected_values_;
     Designer designer_;Canvas* canvas_;
     QListWidget* layers_{};QComboBox* kinds_{};QPushButton *undo_{},*redo_{};
     QSpinBox* fields_[6]{};QLabel* field_labels_[6]{};QSpinBox* range_{};

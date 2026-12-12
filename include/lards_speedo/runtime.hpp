@@ -30,7 +30,7 @@ public:
         const auto config=load_runtime_preferences(root_,preferences_);
         const auto catalog=catalog_.refresh(root_/"themes");
         const auto selection=restore_selection(bridge_,preferences_,catalog_);
-        mailbox_.publish(make_ui_snapshot(controls_,preferences_));
+        mailbox_.publish(make_ui_snapshot(controls_,preferences_,&catalog_));
         return {config,catalog,selection};
     }
     KeyResult key(ControlKey key){
@@ -43,7 +43,7 @@ public:
         result.changed=action.changed||was_open!=controls_.selector_open()||
             old_highlight!=controls_.highlighted();
         if(result.changed)
-            mailbox_.publish(make_ui_snapshot(controls_,preferences_));
+            mailbox_.publish(make_ui_snapshot(controls_,preferences_,&catalog_));
         // Persist when movement mode ends, not on every arrow.
         if(action.save){
             pending_save_=true;

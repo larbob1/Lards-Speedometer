@@ -35,7 +35,7 @@ int main(){
     Settings settings;settings.theme=Theme::vice_neon;b.set_settings(settings);
     Sink neon;
     render(b.frame(t+350ms),{},neon);
-    check(neon.texts==3 && neon.rectangles==14,"neon commands");
+    check(neon.texts==3 && neon.rectangles==2,"neon labels, bar background and continuous fill");
     settings.theme=Theme::classic_analog;b.set_settings(settings);
     Sink analog;
     render(b.frame(t+350ms),{},analog);

@@ -2,9 +2,8 @@
 #include "custom_theme.hpp"
 
 namespace lards_speedo {
-// Editable equivalents of the built-ins in the existing v1 format.
-// No new layer kinds. Analog ticks use integer coordinates; Vice Neon uses
-// a continuous bar because segmented threshold fills are not a v1 primitive.
+// Shared definitions for runtime presets and editable v1 templates.
+// Analog ticks use integer coordinates; Vice Neon uses a continuous bar.
 inline bool builtin_template(Theme choice,CustomTheme& output) noexcept {
     CustomTheme t;
     constexpr std::uint32_t white=0xffffffffu,gray=0x77808cffu,

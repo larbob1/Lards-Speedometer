@@ -47,8 +47,13 @@ private:
 inline void draw_imgui(const Layout& layout,const Viewport& viewport) {
     if(layout.count==0 || !ImGui::GetCurrentContext()) return;
     if(auto* draw=ImGui::GetForegroundDrawList()) {
+        if(!std::isfinite(viewport.x)||!std::isfinite(viewport.y)||
+            !std::isfinite(viewport.scale)||viewport.scale<=0||viewport.scale>10)return;
+        draw->PushClipRect(ImVec2(viewport.x,viewport.y),
+            ImVec2(viewport.x+200*viewport.scale,viewport.y+120*viewport.scale),true);
         ImGuiSink sink(*draw);
         render(layout,viewport,sink);
+        draw->PopClipRect();
     }
 }
 inline void draw_selector_imgui(const UiSnapshot& ui,float width,float height) {

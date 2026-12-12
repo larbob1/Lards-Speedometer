@@ -10,6 +10,7 @@ struct SelectorRow {
 struct UiSnapshot {
     unsigned x_percent=95,y_percent=85,scale_percent=100,opacity_percent=100;
     bool selector_open=false,moving=false;
+    std::array<char,160> conflict{};
     static constexpr std::size_t visible_rows=8;
     std::array<SelectorRow,visible_rows> rows{};
     std::size_t count=0,first=0,total=0;
@@ -22,7 +23,7 @@ struct UiSnapshot {
 };
 // Control thread only. Snapshot owns its labels; catalog refresh cannot
 // invalidate data the rendering thread is using.
-inline UiSnapshot make_ui_snapshot(const Controls& controls,const Preferences& p) noexcept {
+inline UiSnapshot make_ui_snapshot(const Controls& controls,const Preferences& p,const ThemeCatalog* catalog=nullptr) noexcept {
     UiSnapshot result;
     result.x_percent=p.x_percent;result.y_percent=p.y_percent;
     result.scale_percent=p.scale_percent;result.opacity_percent=p.opacity_percent;
@@ -32,6 +33,15 @@ inline UiSnapshot make_ui_snapshot(const Controls& controls,const Preferences& p
     const auto selected=controls.highlighted();
     if(choices.empty()||selected>=choices.size())return result;
     result.selector_open=true;result.total=choices.size();
+    if(catalog&&!catalog->conflicts().empty()){
+        const auto& names=catalog->conflicts();
+        std::size_t offset=0;
+        for(std::string_view part:{std::string_view("Rename case conflicts: "),std::string_view(names[0]),
+            std::string_view(" / "),std::string_view(names[1])}){
+            const auto size=std::min(part.size(),result.conflict.size()-1-offset);
+            std::copy_n(part.begin(),size,result.conflict.begin()+offset);offset+=size;
+        }
+    }
     result.count=std::min(choices.size(),UiSnapshot::visible_rows);
     const auto desired=selected>result.count/2?selected-result.count/2:0;
     result.first=std::min(desired,choices.size()-result.count);
@@ -77,7 +87,8 @@ template<class Sink>
 void render_selector(const UiSnapshot& ui,float width,float height,Sink& sink){
     if(!ui.selector_open||ui.count==0||ui.count>ui.rows.size()||
         !std::isfinite(width)||!std::isfinite(height)||width<80||height<80)return;
-    constexpr float base_width=620,base_row=30,header=42,footer=34,pad=12;
+    constexpr float base_width=620,base_row=30,footer=34,pad=12;
+    const float header=ui.conflict[0]?72.0f:42.0f;
     const float base_height=header+footer+base_row*static_cast<float>(ui.count);
     const float scale=std::min({1.0f,(width-16)/base_width,(height-16)/base_height});
     const float w=base_width*scale,h=base_height*scale;
@@ -86,7 +97,8 @@ void render_selector(const UiSnapshot& ui,float width,float height,Sink& sink){
         sink.text_fit(x+w*0.5f,y+offset*scale,size*scale,color,value,w-2*pad*scale);
     };
     sink.rectangle(x,y,w,h,0x15191ff2u);
-    text(header*0.5f,20,0xffffffffu,"Lard's Speedo");
+    text(21,20,0xffffffffu,"Lard's Speedo");
+    if(ui.conflict[0])text(53,14,0xffbb66ffu,ui.conflict.data());
     for(std::size_t i=0;i<ui.count;++i){
         const float top=header+static_cast<float>(i)*base_row;
         if(ui.rows[i].highlighted)

@@ -7,6 +7,7 @@ on:
       - 'designer/**'
       - 'include/lards_speedo/**'
       - 'tests/designer_tests.cpp'
+      - 'tests/designer_gui_tests.cpp'
       - 'CMakeLists.txt'
       - 'LICENSE'
       - '.github/workflows/designer.yml'
@@ -23,9 +24,9 @@ jobs:
       - name: Configure standalone designer
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF
       - name: Build designer and editor tests
-        run: cmake --build build --parallel 2 --target speedo_designer speedo_designer_tests
+        run: cmake --build build --parallel 2 --target speedo_designer speedo_designer_tests speedo_designer_gui_tests
       - name: Run editor and GUI tests
-        run: ctest --test-dir build --output-on-failure -R '^speedo_designer_(tests|smoke)$'
+        run: ctest --test-dir build --output-on-failure -R '^speedo_designer_(tests|gui_tests|smoke)$'
       - name: Package Linux application
         shell: bash
         run: |
@@ -66,9 +67,9 @@ jobs:
       - name: Configure standalone designer
         run: cmake -S . -B build -A x64 -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF
       - name: Build designer and editor tests
-        run: cmake --build build --config Release --target speedo_designer speedo_designer_tests
+        run: cmake --build build --config Release --target speedo_designer speedo_designer_tests speedo_designer_gui_tests
       - name: Test editor and GUI
-        run: ctest --test-dir build -C Release --output-on-failure -R '^speedo_designer_(tests|smoke)$'
+        run: ctest --test-dir build -C Release --output-on-failure -R '^speedo_designer_(tests|gui_tests|smoke)$'
       - name: Check deployment locally in CI
         shell: pwsh
         run: |

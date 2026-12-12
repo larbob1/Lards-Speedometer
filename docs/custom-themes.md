@@ -25,4 +25,4 @@ Status: format, validation, runtime discovery, selection, persistence, editable 
 - Version 1 editor can export primitive-only themes; image support is a later optional extension.
 - Default to the Minimal built-in theme if no valid selection is available.
 
-The preferences format stores custom filenames. Use a stem of 1–64 ASCII letters, digits, underscores or hyphens and the lowercase .speedo suffix; Windows reserved names are rejected. The editor validates this rule before exporting. The designer is optional and separately packaged. The four editable templates use the existing format; Vice Neon uses a continuous bar rather than the built-in segmented lights.
+The preferences format stores custom filenames. Use a stem of 1–64 ASCII letters, digits, underscores or hyphens and the lowercase .speedo suffix; Windows reserved names are rejected. The editor validates this rule before exporting. The designer is optional and separately packaged. The four editable templates and runtime presets share one definition in the existing format. Vice Neon uses a continuous bar in both.

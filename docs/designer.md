@@ -24,4 +24,6 @@ Build with Qt 6 Widgets development headers installed:
     cmake --build build --config Release
     ctest --test-dir build -C Release --output-on-failure
 
-Linux CI includes an offscreen startup/paint smoke test. Windows GUI compilation and interactive UX testing are still pending; Windows core CI remains independent. Preview fonts may differ from the eventual host ImGui font. No PNG assets or built-in preset import yet. The editor exports data-only .speedo files, not a playable mod.
+Linux CI includes an offscreen startup/paint smoke test. Windows GUI compilation and staged startup have CI coverage. Native file-picker, display scaling and interactive accessibility checks remain pending. Preview fonts may differ from the eventual host ImGui font. Four editable templates are available. PNG assets and custom font families remain unsupported. The editor exports data-only .speedo files, not a playable mod.
+
+Applied and pending edits trigger an Export, Discard or Cancel prompt before closing or replacing a design. Export and layer changes apply valid pending property and gauge-range edits. Invalid edits retain the inspector values and explain the relevant bounds. Undo and Redo discard pending inspector values and operate on committed history.

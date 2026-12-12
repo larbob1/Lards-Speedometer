@@ -1,5 +1,6 @@
 #include "lards_speedo/theme_catalog.hpp"
 #include "lards_speedo/bridge.hpp"
+#include "lards_speedo/selector_overlay.hpp"
 #include <iostream>
 #include <chrono>
 
@@ -34,6 +35,21 @@ int main(){
     for(auto name:{"../x.speedo","a/b.speedo","a\\b.speedo","CON.speedo","com1.speedo","a.b.speedo","a.exe","a speedo.speedo"})
         check(!valid_theme_filename(name),"unsafe filename rejected");
     check(valid_theme_filename("Neon-1_2.speedo"),"portable filename accepted");
+    // Distinct case variants can coexist only on case-sensitive filesystems.
+    check(write(themes/"community.speedo",valid),"write case variant");
+    if(!fs::equivalent(themes/"Community.speedo",themes/"community.speedo")){
+        check(catalog.refresh(themes)==CatalogStatus::name_conflict,"case conflict status");
+        check(catalog.conflicts().size()==2&&catalog.entries().empty(),"conflicting names reported");
+        Controls controls;Preferences preferences;Bridge test_bridge;
+        controls.handle(ControlKey::f11,preferences,test_bridge,catalog);
+        const auto ui=make_ui_snapshot(controls,preferences,&catalog);
+        const std::string_view warning(ui.conflict.data());
+        check(warning.find("Community.speedo")!=warning.npos&&warning.find("community.speedo")!=warning.npos,
+            "selector displays conflicting names");
+    }
+    fs::remove(themes/"community.speedo");
+    check(write(themes/"Community.speedo",valid),"restore fixture");
+    check(catalog.refresh(themes)==CatalogStatus::ok&&catalog.conflicts().empty(),"conflict cleared");
     Bridge bridge;
     const auto* entry=catalog.find("Community.speedo");
     if(entry)check(bridge.set_custom_theme(entry->theme),"activate without designer");

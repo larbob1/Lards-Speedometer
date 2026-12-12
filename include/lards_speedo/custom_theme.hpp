@@ -1,5 +1,5 @@
 #pragma once
-#include "layout.hpp"
+#include "draw_commands.hpp"
 #include <system_error>
 
 namespace lards_speedo {
@@ -26,24 +26,34 @@ inline bool label_valid(const Layer& l) noexcept {
     }
     return ended&&l.text[0]!=0;
 }
-inline bool layer_valid(const Layer& l) noexcept {
-    if(!point(l.x,l.y))return false;
-    switch(l.kind) {
+inline std::string_view layer_error(const Layer& l) noexcept {
+    if(!point(l.x,l.y))return "X must be 0-200 and Y must be 0-120";
+    switch(l.kind){
     case LayerKind::text:
-        if(!label_valid(l))return false;
+        if(!label_valid(l))return "Text requires 1-15 printable ASCII characters";
         [[fallthrough]];
-    case LayerKind::speed: case LayerKind::unit:
-        return between(l.a,6,80);
-    case LayerKind::rectangle: case LayerKind::bar:
-        return between(l.a,1,200-l.x)&&between(l.b,1,120-l.y);
+    case LayerKind::speed:case LayerKind::unit:
+        if(!between(l.a,6,80))return "Font size must be 6-80";
+        break;
+    case LayerKind::rectangle:case LayerKind::bar:
+        if(!between(l.a,1,200-l.x)||!between(l.b,1,120-l.y))
+            return "Width and height must be positive and fit inside 200 x 120 at X/Y";
+        break;
     case LayerKind::line:
-        return point(l.a,l.b)&&between(l.c,1,12);
-    case LayerKind::arc: case LayerKind::sweep: case LayerKind::needle:
-        return between(l.a,1,100)&&between(l.b,-360,720)&&
-            between(l.c,1,360)&&between(l.d,1,12);
+        if(!point(l.a,l.b))return "End X must be 0-200 and End Y must be 0-120";
+        if(!between(l.c,1,12))return "Thickness must be 1-12";
+        break;
+    case LayerKind::arc:case LayerKind::sweep:case LayerKind::needle:
+        if(!between(l.a,1,100))return "Radius must be 1-100";
+        if(!between(l.b,-360,720))return "Start angle must be -360-720";
+        if(!between(l.c,1,360))return "Sweep angle must be 1-360";
+        if(!between(l.d,1,12))return "Thickness must be 1-12";
+        break;
+    default:return "Unknown layer kind";
     }
-    return false;
+    return {};
 }
+inline bool layer_valid(const Layer& l) noexcept {return layer_error(l).empty();}
 inline std::string_view trim(std::string_view s) noexcept {
     const auto first=s.find_first_not_of(" \t\r");
     if(first==std::string_view::npos)return {};
@@ -73,12 +83,15 @@ inline bool valid_custom_theme(const CustomTheme& theme) noexcept {
 }
 // Parse a small versioned plain-text format. No file paths, code or external assets.
 // Failure leaves output unchanged. Parse once, outside the render callback.
-inline bool parse_custom_theme(std::string_view input,CustomTheme& output) noexcept {
+inline bool parse_custom_theme(std::string_view input,CustomTheme& output,std::size_t* error_line=nullptr) noexcept {
     using namespace theme_detail;
+    if(error_line)*error_line=1;
+    std::size_t line_number=0;
     if(input.size()>8192)return false;
     CustomTheme candidate;
     bool version=false,range=false;
     while(!input.empty()){
+        ++line_number;if(error_line)*error_line=line_number;
         const auto end=input.find('\n');
         auto s=trim(input.substr(0,end));
         input=end==std::string_view::npos?std::string_view{}:input.substr(end+1);
@@ -119,7 +132,7 @@ inline bool parse_custom_theme(std::string_view input,CustomTheme& output) noexc
         candidate.layers[candidate.count++]=l;
     }
     if(!version||!valid_custom_theme(candidate))return false;
-    output=candidate;return true;
+    output=candidate;if(error_line)*error_line=0;return true;
 }
 // The caller must only activate a validated theme. This function still bounds
 // iteration and refuses malformed in-memory themes. One layer <= one command.
