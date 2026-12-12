@@ -30,3 +30,7 @@ Serve generated HTML/JS/WASM via a local HTTP server, not file://. The compile-o
 - [ ] Manually dispatch the existing gated Pages workflow on main with the reviewed Dev SHA and CI run ID. Verify deployed URL before linking from public README.
 
 The intended address is https://larbob1.github.io/Lards-Speedometer/. The experimental mod release remains independent of this milestone.
+
+## Interaction CI
+
+A separate instrumented WASM build exercises Qt widget signals and real browser file-selection/download events in Chromium and Firefox. The production build is never compiled with SPEEDO_WEB_TEST. These tests do not replace manual mouse-drag, layout, keyboard and accessibility review. Public distribution remains gated on Qt license/source review.

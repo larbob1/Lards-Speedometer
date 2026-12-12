@@ -89,6 +89,26 @@ EM_JS(void, speedo_browser_dirty, (int dirty), {
 EM_JS(void, speedo_browser_ready, (), {
     document.documentElement.dataset.speedoReady = 'true';
 });
+#ifdef SPEEDO_WEB_TEST
+namespace {
+std::function<void(int,int)> web_test_command;
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void speedo_test_command(int action,int value){
+    if(web_test_command)web_test_command(action,value);
+}
+EM_JS(void, speedo_test_install, (), {
+    const button = document.createElement('button');
+    button.id = 'speedo-test-command';
+    button.textContent = 'CI test command';
+    button.style.cssText = 'position:fixed;bottom:0;right:0;z-index:2147483647';
+    button.addEventListener('click', () => Module['_speedo_test_command'](
+        Number(button.dataset.action), Number(button.dataset.value)));
+    document.body.appendChild(button);
+});
+EM_JS(void, speedo_test_snapshot, (const char* theme,const char* status,int layers,int mph,int unit,int dirty), {
+    window.__speedoTestSnapshot = {theme:UTF8ToString(theme),status:UTF8ToString(status),layers,mph,unit,dirty};
+});
+#endif
 #endif
 
 using namespace lards_speedo;
@@ -318,6 +338,38 @@ public:
         auto* dirty_timer=new QTimer(this);
         connect(dirty_timer,&QTimer::timeout,this,[this]{speedo_browser_dirty(dirty()?1:0);});
         dirty_timer->start(100);
+#ifdef SPEEDO_WEB_TEST
+        web_test_command=[this](int action,int value){
+            const auto press=[this](const QString& label){
+                for(auto* button:findChildren<QPushButton*>())
+                    if(button->text()==label&&button->isEnabled()){button->click();return;}
+            };
+            switch(action){
+            case 0: press("Import");break;
+            case 1: press("Export");break;
+            case 2: kinds_->setCurrentIndex(value);press("Add layer");break;
+            case 3: press("Undo");break;
+            case 4: press("Redo");break;
+            case 5: press("Up");break;
+            case 6: press("Down");break;
+            case 7: for(auto* combo:findChildren<QComboBox*>())if(combo->count()==4){combo->setCurrentIndex(value);press("Use template");break;}break;
+            case 8: for(auto* slider:findChildren<QSlider*>())slider->setValue(value);break;
+            case 9: for(auto* combo:findChildren<QComboBox*>())if(combo->count()==2&&combo->itemText(0)=="MPH")combo->setCurrentIndex(value);break;
+            case 10: if(auto* box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))box->button(value?QMessageBox::Discard:QMessageBox::Cancel)->click();break;
+            case 11: fields_[0]->setValue(value);press("Apply properties");break;
+            case 12: download_name_->setText(value?"Bad Name.speedo":"My-Speedometer.speedo");break;
+            case 13: press("New");break;
+            }
+        };
+        speedo_test_install();
+        auto* test_timer=new QTimer(this);
+        connect(test_timer,&QTimer::timeout,this,[this]{
+            const auto theme=designer_.export_text();
+            const auto status=status_->text().toUtf8();
+            speedo_test_snapshot(theme.c_str(),status.constData(),int(designer_.theme().count),canvas_->mph,int(canvas_->unit),dirty()?1:0);
+        });
+        test_timer->start(50);
+#endif
 #endif
     }
     // Exercise the same widget signals and file operations as the editor.

@@ -1,0 +1,86 @@
+"""Browser integration using Qt widget signals; test-only WASM, never deployed."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+URL = "http://127.0.0.1:8766/Lards-Speedometer/"
+
+
+def exercise(page):
+    page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+    page.wait_for_function("window.__speedoTestSnapshot && document.documentElement.dataset.speedoReady === 'true'", timeout=120000)
+    button = page.locator("#speedo-test-command")
+
+    def cmd(action, value=0):
+        button.evaluate("(b, args) => { b.dataset.action=args[0]; b.dataset.value=args[1]; }", [action, value])
+        button.click()
+
+    def wait(expression, arg=None):
+        page.wait_for_function(expression, arg=arg, timeout=15000)
+
+    def snapshot():
+        return page.evaluate("window.__speedoTestSnapshot")
+
+    initial = snapshot()["theme"]
+    cmd(2, 3)
+    wait("window.__speedoTestSnapshot.layers === 3")
+    edited = snapshot()["theme"]
+    assert edited != initial
+    cmd(5)
+    wait("window.__speedoTestSnapshot.theme !== " + repr(edited))
+    reordered = snapshot()["theme"]
+    cmd(3)
+    wait("s => window.__speedoTestSnapshot.theme === s", edited)
+    cmd(4)
+    wait("s => window.__speedoTestSnapshot.theme === s", reordered)
+    cmd(8, 123)
+    cmd(9, 1)
+    wait("window.__speedoTestSnapshot.mph === 123 && window.__speedoTestSnapshot.unit === 1")
+    cmd(12, 1)
+    cmd(1)
+    wait("window.__speedoTestSnapshot.status.includes('1-64')")
+    cmd(12, 0)
+    with page.expect_download(timeout=15000) as download:
+        cmd(1)
+    file = download.value
+    assert file.suggested_filename == "My-Speedometer.speedo", file.suggested_filename
+    data = Path(file.path()).read_bytes()
+    assert data.decode() == snapshot()["theme"]
+    assert len(data) <= 8192
+
+    def import_data(payload):
+        with page.expect_file_chooser(timeout=15000) as chooser:
+            cmd(0)
+        chooser.value.set_files({"name": "Probe.speedo", "mimeType": "text/plain", "buffer": payload})
+
+    import_data(b"x" * 8193)
+    wait("window.__speedoTestSnapshot.status.includes('8 KiB')")
+    assert snapshot()["theme"] == reordered
+    import_data(b"version 2\n")
+    wait("window.__speedoTestSnapshot.status.includes('Invalid theme')")
+    assert snapshot()["theme"] == reordered
+    cmd(13)
+    cmd(10, 0)
+    assert snapshot()["theme"] == reordered
+    cmd(13)
+    cmd(10, 1)
+    wait("s => window.__speedoTestSnapshot.theme === s", initial)
+    import_data(data)
+    wait("s => window.__speedoTestSnapshot.theme === s", reordered)
+    wait("window.__speedoTestSnapshot.dirty === 0")
+    for index, count in enumerate((4, 15, 2, 5)):
+        cmd(7, index)
+        if index:
+            cmd(10, 1)
+        wait("n => window.__speedoTestSnapshot.layers === n", count)
+    print("Editor signals, history, templates, units, filename rejection, real browser download, round trip and invalid imports verified")
+
+
+with sync_playwright() as pw:
+    for kind in (pw.chromium, pw.firefox):
+        with kind.launch(headless=True) as browser:
+            page = browser.new_page(viewport={"width": 1440, "height": 900}, accept_downloads=True)
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            exercise(page)
+            assert not errors, errors
+            print(f"{kind.name}: interaction checks passed")
