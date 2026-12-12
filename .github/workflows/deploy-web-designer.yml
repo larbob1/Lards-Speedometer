@@ -1,0 +1,73 @@
+name: Deploy reviewed web designer
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: Exact reviewed Dev commit (40 hex characters)
+        required: true
+        type: string
+      ci_run_id:
+        description: Successful Web designer checks run ID for that commit
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Verify reviewed source and CI identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          CI_RUN_ID: ${{ inputs.ci_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID" > run.json
+          jq -e --arg sha "$SOURCE_COMMIT" --arg repo "$GITHUB_REPOSITORY" '
+            .head_sha == $sha and
+            .head_branch == "Dev" and
+            .head_repository.full_name == $repo and
+            .event == "push" and
+            .status == "completed" and
+            .conclusion == "success" and
+            .name == "Web designer checks" and
+            (.path | split("@")[0]) == ".github/workflows/web-designer.yml"
+          ' run.json
+          gh run download "$CI_RUN_ID" --repo "$GITHUB_REPOSITORY" --name speedo-web-designer-site --dir site
+      - name: Check deployment artifact
+        run: |
+          set -euo pipefail
+          test -s site/index.html
+          test -z "$(find site -type l -print -quit)"
+          test -z "$(find site -type f -links +1 -print -quit)"
+          test -z "$(find site -name .git -print -quit)"
+          test -n "$(find site -type f -name '*.wasm' -size +0c -print -quit)"
+      - name: Upload checked Pages files
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the reviewed static site
+        id: deployment
+        uses: actions/deploy-pages@v4
