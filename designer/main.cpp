@@ -33,6 +33,63 @@
 #include <QWidget>
 #include <functional>
 #include <optional>
+#ifdef Q_OS_WASM
+#include <emscripten.h>
+namespace {
+std::array<unsigned char,8192> web_import_buffer{};
+std::function<void(int,QByteArray)> web_import_callback;
+}
+extern "C" {
+EMSCRIPTEN_KEEPALIVE unsigned char* speedo_import_buffer(){return web_import_buffer.data();}
+EMSCRIPTEN_KEEPALIVE void speedo_import_complete(int result,int size){
+    auto done=std::move(web_import_callback);
+    web_import_callback={};
+    if(!done)return;
+    if(result==1&&(size<0||size>int(web_import_buffer.size())))result=-1;
+    done(result,result==1?QByteArray(reinterpret_cast<const char*>(web_import_buffer.data()),size):QByteArray{});
+}
+}
+EM_JS(void, speedo_pick_file, (), {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.speedo';
+    input.style.display = 'none';
+    input.id = 'speedo-import-picker';
+    let finished = false;
+    const done = (result, size = 0) => {
+        if (finished) return;
+        finished = true;
+        input.remove();
+        Module['_speedo_import_complete'](result, size);
+    };
+    input.addEventListener('cancel', () => done(0), {once:true});
+    input.addEventListener('change', async () => {
+        const file = input.files && input.files[0];
+        if (!file) { done(0); return; }
+        if (file.size > 8192) { done(-1); return; }
+        try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            if (bytes.length > 8192) { done(-1); return; }
+            HEAPU8.set(bytes, Module['_speedo_import_buffer']());
+            done(1, bytes.length);
+        } catch (_) { done(-2); }
+    }, {once:true});
+    document.body.appendChild(input);
+    try { input.click(); } catch (_) { done(-2); }
+});
+EM_JS(void, speedo_browser_dirty, (int dirty), {
+    window.__speedoUnsaved = !!dirty;
+    if (!window.__speedoUnloadInstalled) {
+        window.__speedoUnloadInstalled = true;
+        window.addEventListener('beforeunload', e => {
+            if (window.__speedoUnsaved) { e.preventDefault(); e.returnValue = ''; }
+        });
+    }
+});
+EM_JS(void, speedo_browser_ready, (), {
+    document.documentElement.dataset.speedoReady = 'true';
+});
+#endif
 
 using namespace lards_speedo;
 namespace {
@@ -257,6 +314,11 @@ public:
         canvas_->edit_done=[this](bool ok){finish(ok,layers_->currentRow());};
         refresh(0);
         saved_text_=designer_.export_text();
+#ifdef Q_OS_WASM
+        auto* dirty_timer=new QTimer(this);
+        connect(dirty_timer,&QTimer::timeout,this,[this]{speedo_browser_dirty(dirty()?1:0);});
+        dirty_timer->start(100);
+#endif
     }
     // Exercise the same widget signals and file operations as the editor.
     // Only the interactive file-picker dialogs are bypassed in CI.
@@ -435,9 +497,11 @@ private:
     void import_file(){
 #ifdef Q_OS_WASM
         const QPointer<Window> guard(this);
-        QFileDialog::getOpenFileContent("Speedometer (*.speedo)",[guard](const QString& name,const QByteArray& bytes){
-            if(!guard||name.isEmpty())return;
-            if(bytes.size()>8192){guard->status_->setText("Theme exceeds 8 KiB");return;}
+        if(web_import_callback){status_->setText("Finish or cancel the current file picker first");return;}
+        web_import_callback=[guard](int result,QByteArray bytes){
+            if(!guard||result==0)return;
+            if(result==-1||bytes.size()>8192){guard->status_->setText("Theme exceeds 8 KiB");return;}
+            if(result!=1){guard->status_->setText("Unable to read selected theme");return;}
             CustomTheme candidate;std::size_t line=0;
             if(!parse_custom_theme(std::string_view(bytes.constData(),std::size_t(bytes.size())),candidate,&line)){
                 guard->status_->setText(QString("Invalid theme at line %1").arg(qulonglong(line)));return;
@@ -448,7 +512,8 @@ private:
                 guard->finish(ok,0);
                 if(ok)guard->saved_text_=guard->designer_.export_text();
             });
-        },this);
+        };
+        speedo_pick_file();
 #else
         const auto path=QFileDialog::getOpenFileName(this,"Import speedometer",{},"Speedometer (*.speedo)");
         if(!path.isEmpty())import_path(path);
@@ -536,6 +601,9 @@ int main(int argc,char** argv){
     QApplication app(argc,argv);
     Window window;
     window.show();
+#ifdef Q_OS_WASM
+    QTimer::singleShot(0,[]{speedo_browser_ready();});
+#endif
 #ifndef Q_OS_WASM
     if(app.arguments().contains("--smoke-test")){
         app.processEvents();

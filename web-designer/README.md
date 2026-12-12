@@ -6,7 +6,7 @@ Status: initial port and compile-only CI; not deployed. The owner chose to reuse
 
 Build the existing designer/main.cpp with Qt 6.8.3 and Emscripten 3.1.56, single-threaded. Reuse the exact editor model, templates, renderer, parser, serializer, undo/redo and layer controls. The mod and native designer remain separate build targets. No new theme format, JS parser, backend service, accounts or game access.
 
-Browser-specific adaptations: asynchronous file import and download, filename validation, nonblocking color and discard dialogs. The browser export API requests a download but cannot confirm it completed; the UI does not mark it saved. Browser tab closure is not yet intercepted. The Qt import API delivers the selected bytes before the 8 KiB parser limit is applied; a pre-read browser file-size guard is a release gate.
+Browser-specific adaptations: asynchronous file import and download, filename validation, nonblocking color and discard dialogs. A browser file input checks the 8 KiB limit before reading selected bytes; a fixed-size WASM buffer and the shared parser enforce the limit again. A beforeunload listener requests the browser's standard warning for unsaved work, subject to browser policy. The Qt export API requests a download but cannot confirm it completed; the UI does not mark it saved. All of these behaviors require browser verification.
 
 ## Build
 
@@ -24,7 +24,7 @@ Serve generated HTML/JS/WASM via a local HTTP server, not file://. The compile-o
 - [ ] Browser launch in Chromium and Firefox under repository subpath.
 - [ ] Browser import size preflight, cancellation, export and reimport; compare canonical files to runtime parser.
 - [ ] Exercise all layer types and templates, preview at both units, history and reorder, color picker, invalid input, unsaved-change handling and keyboard controls.
-- [ ] Handle browser tab closure and verify browser download behavior; document limitations.
+- [ ] Verify standard browser tab closure warning and browser download behavior; document limitations.
 - [ ] Review exact Qt static-link distribution obligations (including matching corresponding source, notices and user relinking/rebuild requirements as applicable), dependency inventory and licenses. No public WASM artifact until reviewed.
 - [ ] Promote a validated static site with index.html at its root as speedo-web-designer-site, in a successful Dev push workflow named Web designer checks.
 - [ ] Manually dispatch the existing gated Pages workflow on main with the reviewed Dev SHA and CI run ID. Verify deployed URL before linking from public README.

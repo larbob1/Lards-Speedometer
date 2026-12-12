@@ -13,7 +13,7 @@ permissions:
   contents: read
 concurrency:
   group: web-designer-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   wasm:
     runs-on: ubuntu-24.04
@@ -49,3 +49,19 @@ jobs:
           test -s build-wasm/speedo_designer.html
           test -s build-wasm/qtloader.js
           echo "Compile-only candidate; redistribution and browser release gates remain open."
+      - name: Install browser test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser-tests"
+          "$RUNNER_TEMP/browser-tests/bin/pip" install playwright==1.51.0
+          "$RUNNER_TEMP/browser-tests/bin/playwright" install --with-deps chromium firefox
+      - name: Smoke test Qt in both browsers under project path
+        run: |
+          set -euo pipefail
+          mkdir -p browser-site/Lards-Speedometer
+          cp build-wasm/speedo_designer.{html,js,wasm} build-wasm/qtloader.js browser-site/Lards-Speedometer/
+          cp build-wasm/speedo_designer.html browser-site/Lards-Speedometer/index.html
+          if test -f build-wasm/qtlogo.svg; then cp build-wasm/qtlogo.svg browser-site/Lards-Speedometer/; fi
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory browser-site > server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          "$RUNNER_TEMP/browser-tests/bin/python" web-designer/browser_smoke.py

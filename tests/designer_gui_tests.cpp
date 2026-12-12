@@ -38,7 +38,12 @@ int main(int argc,char** argv){
         QTimer::singleShot(0,[name]{
             auto* dialog=qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             if(!dialog)std::abort();
-            dialog->selectFile(name);QMetaObject::invokeMethod(dialog,"accept");
+            // The application validates the filename itself. Avoid an OS-dependent
+            // overwrite confirmation in this synthetic dialog-driving helper.
+            dialog->setOption(QFileDialog::DontConfirmOverwrite,true);
+            dialog->selectFile(name);
+            if(auto* edit=dialog->findChild<QLineEdit*>("fileNameEdit"))edit->setText(name);
+            QMetaObject::invokeMethod(dialog,"accept");
         });
         button(window,"Export")->click();
     };
@@ -87,12 +92,15 @@ int main(int argc,char** argv){
     check(!window.close()&&window.isVisible(),"canceled save blocks close");
     modal.stop();
     // Case collision must leave the existing file intact on case-sensitive systems.
-    QFile lower(folder.filePath("probe.speedo"));
-    if(lower.open(QIODevice::WriteOnly)){lower.write("sentinel");lower.close();}
-    choose_export(folder.filePath("PROBE.speedo"));
+    QFile lower(folder.filePath("CaseCheck.speedo"));
+    check(lower.open(QIODevice::WriteOnly),"create case conflict fixture");
+    lower.write("sentinel");lower.close();
+    choose_export(folder.filePath("CASECHECK.speedo"));
     bool conflict=false;
     for(auto* label:window.findChildren<QLabel*>())conflict|=label->text().contains("case conflict");
     check(conflict,"case collision explained");
+    check(lower.open(QIODevice::ReadOnly),"case conflict original exists");
+    check(lower.readAll()=="sentinel","case conflict leaves original intact");lower.close();
     x->setValue(22);
     const auto close_path=folder.filePath("Close.speedo");
     QObject::disconnect(&modal,nullptr,nullptr,nullptr);
