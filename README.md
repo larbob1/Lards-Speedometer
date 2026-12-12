@@ -61,14 +61,17 @@ To import a custom speedometer, copy its `.speedo` file into `lards-speedo/theme
 
 ## Speedometer Designer
 
-Create, edit, preview and export your own speedometers using the optional standalone designer. It runs independently of the game.
+Design your own speedometer, choose a template, customize its layers and preview how it looks at different speeds.
 
-- [Linux designer](https://github.com/larbob1/Lards-Speedometer/actions/runs/48918866762/artifacts/16592497866) — passing experimental candidate (`0ce6976`); requires system Qt 6 Widgets.
-- [Windows designer](https://github.com/larbob1/Lards-Speedometer/actions/runs/48918866762/artifacts/16592428409) — passing experimental candidate (`0ce6976`); requires matching Qt 6.8.3 and VC++ runtime.
-- [Designer installation and usage guide](https://github.com/larbob1/Lards-Speedometer/blob/Dev/designer/README.md)
-- [Custom theme format](https://github.com/larbob1/Lards-Speedometer/blob/Dev/docs/custom-themes.md)
+**Web edition: not yet published.** Once available, it will run directly in your browser without installing anything or requiring the game.
 
-The existing designer has compiled to WebAssembly and passed browser startup smoke tests in Chromium and Firefox. Full browser editing validation, redistribution review and GitHub Pages deployment are pending. It is not yet available online.
+How to use a custom design:
+1. Open the designer and create or edit a speedometer.
+2. Export a `.speedo` file.
+3. Copy the file into the mod's `lards-speedo/themes/` folder.
+4. In the game, press F11 and select your design.
+
+Until the web edition is available, you can use the [optional desktop designer](https://github.com/larbob1/Lards-Speedometer/blob/Dev/designer/README.md) ([Windows download](https://github.com/larbob1/Lards-Speedometer/actions/runs/48918866762/artifacts/16592428409) · [Linux download](https://github.com/larbob1/Lards-Speedometer/actions/runs/48918866762/artifacts/16592497866)). These are temporary experimental CI downloads. Windows requires matching Qt 6.8.3 and VC++ runtime; Linux requires Qt 6 Widgets.
 
 ## Source and license
 
