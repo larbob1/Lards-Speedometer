@@ -102,6 +102,7 @@ runtime_notices = [
     "LICENSE", "system/lib/compiler-rt/LICENSE.TXT", "system/lib/libcxx/LICENSE.TXT",
     "system/lib/libcxxabi/LICENSE.TXT", "system/lib/libunwind/LICENSE.TXT",
     "system/lib/llvm-libc/LICENSE.TXT", "system/lib/mimalloc/LICENSE",
+    "system/lib/libc/musl/COPYRIGHT",
     "third_party/leb128/LICENSE", "third_party/terser/LICENSE",
 ]
 for key in runtime_notices:

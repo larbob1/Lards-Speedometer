@@ -22,6 +22,7 @@ RUNTIME = (
     "LICENSE", "system/lib/compiler-rt/LICENSE.TXT", "system/lib/libcxx/LICENSE.TXT",
     "system/lib/libcxxabi/LICENSE.TXT", "system/lib/libunwind/LICENSE.TXT",
     "system/lib/llvm-libc/LICENSE.TXT", "system/lib/mimalloc/LICENSE",
+    "system/lib/libc/musl/COPYRIGHT",
     "third_party/leb128/LICENSE", "third_party/terser/LICENSE",
 )
 
@@ -136,6 +137,24 @@ class NoticeTests(unittest.TestCase):
     def test_missing_runtime_notice(self):
         (self.emsdk / "upstream/emscripten/LICENSE").unlink()
         self.assertNotEqual(self.stage().returncode, 0)
+
+    def test_musl_notice_staged_in_both_modes(self):
+        for mode in ("source-built", "vendor"):
+            with self.subTest(mode=mode):
+                result = self.stage(mode=mode)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                name = "licenses/emscripten/system/lib/libc/musl/COPYRIGHT"
+                self.assertEqual((self.site / name).read_text(), "synthetic runtime notice")
+                self.verify_manifest()
+                self.assertIn(name.removeprefix("licenses/"), (self.site / "licenses/index.html").read_text())
+                import shutil
+                shutil.rmtree(self.site / "licenses")
+
+    def test_missing_musl_notice_rejected(self):
+        (self.emsdk / "upstream/emscripten/system/lib/libc/musl/COPYRIGHT").unlink()
+        result = self.stage()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Missing runtime notice: system/lib/libc/musl/COPYRIGHT", result.stderr)
 
     def test_wrong_vendor_revision(self):
         put(self.review, "qt-sbom/qtbase-6.12.1.cdx.json", json.dumps({"metadata":{"component":{"externalReferences":[]}}}))

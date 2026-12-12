@@ -52,6 +52,12 @@ class VerifyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify(self.site, SHA)
 
+    def test_missing_musl_notice_even_with_updated_manifest(self):
+        (self.site / "licenses/emscripten/system/lib/libc/musl/COPYRIGHT").unlink()
+        self.manifest()
+        with self.assertRaisesRegex(ValueError, "musl/COPYRIGHT"):
+            verify(self.site, SHA)
+
     def test_unexpected_file(self):
         (self.site / "test.html").write_text("extra")
         self.manifest()

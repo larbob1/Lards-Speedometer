@@ -14,6 +14,7 @@ REQUIRED = {
     "licenses/notice-index.json", "licenses/reference-review.json",
     "licenses/source-revisions.json", "licenses/qt-source-archive-hashes.json",
     "licenses/qt-build-origin.txt", "licenses/linked-archive-sha256.txt",
+    "licenses/emscripten/system/lib/libc/musl/COPYRIGHT",
 }
 ROOT_OPTIONAL = {"qtlogo.svg", "speedo_designer.data"}
 MANIFEST = "SHA256SUMS.txt"

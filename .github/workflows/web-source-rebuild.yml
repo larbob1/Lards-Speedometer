@@ -164,7 +164,7 @@ jobs:
           git -C "$emsrc" archive --format=tar.gz --prefix=emscripten/ --output="$bundle/EMSCRIPTEN-SOURCE.tar.gz" "$emsha"
           git -C "$RUNNER_TEMP/emsdk" archive --format=tar.gz --prefix=emsdk/ --output="$bundle/EMSDK-SOURCE.tar.gz" "$sdksha"
           runtime="$RUNNER_TEMP/emsdk/upstream/emscripten"
-          for file in LICENSE system/lib/compiler-rt/LICENSE.TXT system/lib/libcxx/LICENSE.TXT system/lib/libcxxabi/LICENSE.TXT system/lib/libunwind/LICENSE.TXT system/lib/llvm-libc/LICENSE.TXT system/lib/mimalloc/LICENSE third_party/leb128/LICENSE third_party/terser/LICENSE src/preamble.js src/postamble.js src/shell.js; do
+          for file in LICENSE system/lib/compiler-rt/LICENSE.TXT system/lib/libcxx/LICENSE.TXT system/lib/libcxxabi/LICENSE.TXT system/lib/libunwind/LICENSE.TXT system/lib/llvm-libc/LICENSE.TXT system/lib/mimalloc/LICENSE system/lib/libc/musl/COPYRIGHT third_party/leb128/LICENSE third_party/terser/LICENSE src/preamble.js src/postamble.js src/shell.js; do
             test -f "$runtime/$file"
             git -C "$emsrc" show "$emsha:$file" | cmp - "$runtime/$file"
             printf '%s  %s\n' "$(sha256sum "$runtime/$file" | cut -d ' ' -f 1)" "$file" >> "$bundle/EMSCRIPTEN-MATCHES.txt"
