@@ -148,16 +148,35 @@ jobs:
           git archive --format=tar.gz --prefix=Lards-Speedometer/ --output="$bundle/PROJECT-SOURCE.tar.gz" "$GITHUB_SHA"
           cp "$work/qtbase-everywhere-src-6.12.1.tar.xz" "$work/qtsvg-everywhere-src-6.12.1.tar.xz" "$bundle/"
           (cd "$bundle" && sha256sum -c "$work/review/SOURCE-SHA256SUMS.txt")
+          emsrc="$RUNNER_TEMP/emscripten-source"
+          emsha=bc569045b14c3fa7b960734ed2c50da7b20adea4
+          sdksha=c9ef2c9d6000341d667a32a807ba47ca489d1e1b
+          git init -q "$emsrc"
+          git -C "$emsrc" remote add origin https://github.com/emscripten-core/emscripten.git
+          git -C "$emsrc" fetch --depth 1 origin "$emsha"
+          test "$(git -C "$emsrc" rev-parse FETCH_HEAD)" = "$emsha"
+          test "$(git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD)" = "$sdksha"
+          git -C "$emsrc" archive --format=tar.gz --prefix=emscripten/ --output="$bundle/EMSCRIPTEN-SOURCE.tar.gz" "$emsha"
+          git -C "$RUNNER_TEMP/emsdk" archive --format=tar.gz --prefix=emsdk/ --output="$bundle/EMSDK-SOURCE.tar.gz" "$sdksha"
+          runtime="$RUNNER_TEMP/emsdk/upstream/emscripten"
+          for file in LICENSE system/lib/compiler-rt/LICENSE.TXT system/lib/libcxx/LICENSE.TXT system/lib/libcxxabi/LICENSE.TXT system/lib/libunwind/LICENSE.TXT system/lib/llvm-libc/LICENSE.TXT system/lib/mimalloc/LICENSE third_party/leb128/LICENSE third_party/terser/LICENSE src/preamble.js src/postamble.js src/shell.js; do
+            test -f "$runtime/$file"
+            git -C "$emsrc" show "$emsha:$file" | cmp - "$runtime/$file"
+            printf '%s  %s\n' "$(sha256sum "$runtime/$file" | cut -d ' ' -f 1)" "$file" >> "$bundle/EMSCRIPTEN-MATCHES.txt"
+          done
           printf 'Project commit: %s\n' "$GITHUB_SHA" > "$bundle/BUILD-SOURCE.txt"
           cat >> "$bundle/BUILD-SOURCE.txt" <<'EOF'
           Qt Base and SVG: 6.12.1, upstream source archives verified before build and retention.
           Emscripten source: https://github.com/emscripten-core/emscripten/tree/bc569045b14c3fa7b960734ed2c50da7b20adea4
           SDK installer source: https://github.com/emscripten-core/emsdk/tree/c9ef2c9d6000341d667a32a807ba47ca489d1e1b
-          External toolchain and matching Qt host tools are still required.
+          Emscripten and emsdk archives contain their exact tracked source trees.
+          Nine runtime license files and three JavaScript templates are compared to the installed toolchain.
+          Git archive excludes submodule contents (including Emscripten test dependencies).
+          External compiler/runtime build inputs, installed toolchain and matching Qt host tools still require review.
           This is a partial source input handoff for review, not a complete corresponding-source offer.
-          No compiled designer or host/game binaries are included.
+          No compiled designer or host/game binaries are included; upstream source trees may contain test fixtures.
           EOF
-          (cd "$bundle" && sha256sum BUILD-SOURCE.txt PROJECT-SOURCE.tar.gz qtbase-everywhere-src-6.12.1.tar.xz qtsvg-everywhere-src-6.12.1.tar.xz > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          (cd "$bundle" && sha256sum BUILD-SOURCE.txt PROJECT-SOURCE.tar.gz qtbase-everywhere-src-6.12.1.tar.xz qtsvg-everywhere-src-6.12.1.tar.xz EMSCRIPTEN-SOURCE.tar.gz EMSDK-SOURCE.tar.gz EMSCRIPTEN-MATCHES.txt > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
       - name: Retain source-only reconstruction inputs
         uses: actions/upload-artifact@v4
         with:
