@@ -38,7 +38,8 @@ jobs:
           set -euo pipefail
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           emcc --version
-          "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF
+          test -f "$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake"
+          cmake -S . -B build-wasm -G Ninja -DCMAKE_TOOLCHAIN_FILE="$QT_ROOT_DIR/lib/cmake/Qt6/qt.toolchain.cmake" -DQT_HOST_PATH="$QT_HOST_PATH" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF
           cmake --build build-wasm --parallel 2 --target speedo_designer
       - name: Inspect generated browser build
         run: |
@@ -51,7 +52,8 @@ jobs:
           echo "Compile-only candidate; redistribution and browser release gates remain open."
       - name: Install browser test dependencies
         run: |
-          python3 -m venv "$RUNNER_TEMP/browser-tests"
+          sudo apt-get update && sudo apt-get install -y python3-venv
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/browser-tests"
           "$RUNNER_TEMP/browser-tests/bin/pip" install playwright==1.51.0
           "$RUNNER_TEMP/browser-tests/bin/playwright" install --with-deps chromium firefox
       - name: Smoke test Qt in both browsers under project path
