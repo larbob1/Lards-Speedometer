@@ -34,3 +34,7 @@ Open the resulting `speedo_designer` application in the build folder (or its Rel
 [Back to the mod](../README.md) · [Theme format](../docs/custom-themes.md)
 
 Linux packaging, Windows staged startup and template/export tests passed. The designer and mod share preset geometry, including Vice Neon's continuous bar. No stable designer release yet.
+
+## License
+
+New project versions use GPL-3.0-only. See the [license](../LICENSE) and [licensing policy](../NOTICE.md). Earlier MIT builds retain their original license. New downloadable binaries remain gated on dependency and corresponding-source review.

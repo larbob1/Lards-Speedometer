@@ -2,9 +2,9 @@
 
 Status: OPEN. Do not publish a WASM binary until the review is complete.
 
-## Proposed license route
+## Approved project license
 
-Qt for WebAssembly is statically linked in this build. Qt identifies GPLv3 as an open-source licensing option for WebAssembly. The proposed combined browser application distribution is GPLv3, with the existing MIT permissions on the project's own code retained. The mod DLL is independent and is not being relicensed. No license is changed by this document. Confirm the actual linked modules and license compatibility before adopting this route.
+Qt for WebAssembly is statically linked in this build. Qt identifies GPLv3 as an open-source licensing option for WebAssembly. The owner approved GPL-3.0-only for new versions of the entire project, including the mod, desktop designer and web designer. Previously distributed MIT copies retain their original rights. Third-party components retain their respective terms. Confirm actual linked modules, applicable rights and corresponding source before distributing any new combined browser binary.
 
 ## Exact release evidence
 
@@ -16,7 +16,7 @@ Qt for WebAssembly is statically linked in this build. Qt identifies GPLv3 as an
 - Provide complete corresponding source for the combined browser release, including the exact project commit, matching Qt sources, any changes, build configuration and build scripts. Make source available to recipients at no charge with clear directions adjacent to the binary, and retain access for as long as required. Verify reproducible rebuild instructions.
 - Include GPLv3 full text and applicable third-party notices in the deployed distribution after review.
 - Review Qt 6.12.1 and Emscripten security advisories for relevant browser build components before public distribution; record mitigation or upgrade.
-- Document any remaining obligations, confirm the distribution license with the owner, and only then enable the public site artifact.
+- Document any remaining obligations, record the approved GPLv3 policy and complete the corresponding-source review, and only then enable the public site artifact.
 
 ## References
 
@@ -50,4 +50,4 @@ Run 48939583617 passed the Qt 6.12.1 and Emscripten 5.0.5 evaluation, including 
 Qt Base candidate source: https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz
 SHA-256: cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53
 
-CI records archive references in generated build commands as review evidence. Archive references alone do not identify all linked members, generated code, or runtime assets. Inspect exact notices and source correspondence before authorizing distribution. Owner approval of the proposed GPLv3 combined application distribution remains outstanding; do not change the MIT project license or enable public binary upload before that decision and review.
+CI records archive references in generated build commands as review evidence. Archive references alone do not identify all linked members, generated code, or runtime assets. Inspect exact notices and source correspondence before authorizing distribution. Owner approval of the project license transition is recorded. Do not enable public binary upload before dependency, notices and corresponding-source review is complete.

@@ -19,6 +19,8 @@ class PackageTests(unittest.TestCase):
         self.build.mkdir()
         self.site = self.root / "site"
         (self.root / "LICENSE").write_text("Synthetic fixture license")
+        (self.root / "LICENSE-MIT-legacy.txt").write_text("Synthetic old notice")
+        (self.root / "NOTICE.md").write_text("Synthetic licensing policy")
         for name in ("speedo_designer.js", "speedo_designer.wasm", "qtloader.js"):
             (self.build / name).write_bytes(b"synthetic")
         (self.build / "speedo_designer.html").write_text(
@@ -38,6 +40,8 @@ class PackageTests(unittest.TestCase):
         self.assertIn("Lard's Speedo Designer", (self.site / "index.html").read_text())
         self.assertTrue((self.site / ".nojekyll").exists())
         self.assertIn(SHA, (self.site / "BUILD.txt").read_text())
+        self.assertIn(SHA, (self.site / "PROJECT-SOURCE.txt").read_text())
+        self.assertTrue((self.site / "LICENSE-MIT-legacy.txt").exists())
         for line in (self.site / "SHA256SUMS.txt").read_text().splitlines():
             digest, filename = line.split("  ", 1)
             self.assertEqual(digest, hashlib.sha256((self.site / filename).read_bytes()).hexdigest())

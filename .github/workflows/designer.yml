@@ -33,26 +33,23 @@ jobs:
           set -euo pipefail
           mkdir -p dist/LardsSpeedoDesigner
           install -m 755 build/speedo_designer dist/LardsSpeedoDesigner/
-          cp LICENSE designer/README.md dist/LardsSpeedoDesigner/
+          cp LICENSE LICENSE-MIT-legacy.txt NOTICE.md designer/README.md dist/LardsSpeedoDesigner/
+          git archive --format=tar.gz --prefix=Lards-Speedometer-source/ -o dist/LardsSpeedoDesigner/PROJECT-SOURCE.tar.gz "$GITHUB_SHA"
           printf 'Source: %s\n' "$GITHUB_SHA" > dist/LardsSpeedoDesigner/BUILD.txt
           printf 'Linux x86_64; built on Ubuntu 24.04; requires system Qt 6 Widgets and compatible glibc.\n' >> dist/LardsSpeedoDesigner/BUILD.txt
           ldd dist/LardsSpeedoDesigner/speedo_designer | tee dist/LardsSpeedoDesigner/DEPENDENCIES.txt
           if grep -q 'not found' dist/LardsSpeedoDesigner/DEPENDENCIES.txt; then exit 1; fi
-          (cd dist/LardsSpeedoDesigner && sha256sum speedo_designer README.md LICENSE BUILD.txt DEPENDENCIES.txt > SHA256SUMS.txt)
+          (cd dist/LardsSpeedoDesigner && sha256sum speedo_designer README.md LICENSE LICENSE-MIT-legacy.txt NOTICE.md PROJECT-SOURCE.tar.gz BUILD.txt DEPENDENCIES.txt > SHA256SUMS.txt)
           QT_QPA_PLATFORM=offscreen dist/LardsSpeedoDesigner/speedo_designer --smoke-test
           tar -C dist -czf dist/LardsSpeedoDesigner-linux-x64.tar.gz LardsSpeedoDesigner
           verify=$(mktemp -d)
           trap 'rm -rf "$verify"' EXIT
           tar -xzf dist/LardsSpeedoDesigner-linux-x64.tar.gz -C "$verify"
-          test "$(find "$verify" -type f | wc -l)" -eq 6
+          test "$(find "$verify" -type f | wc -l)" -eq 9
           (cd "$verify/LardsSpeedoDesigner" && sha256sum -c SHA256SUMS.txt)
           QT_QPA_PLATFORM=offscreen "$verify/LardsSpeedoDesigner/speedo_designer" --smoke-test
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LardsSpeedoDesigner-linux-x64
-          path: dist/LardsSpeedoDesigner-linux-x64.tar.gz
-          if-no-files-found: error
-          retention-days: 14
+      - name: Hold new GPL binary distribution pending dependency review
+        run: echo "Linux package validated locally; no binary artifact uploaded."
   windows:
     runs-on: windows-2025
     timeout-minutes: 20
@@ -187,10 +184,14 @@ jobs:
           Copy-Item 'build/Release/speedo_designer.exe' "$stage/speedo_designer.exe"
           Copy-Item 'designer/README.md' "$stage/README.md"
           Copy-Item 'LICENSE' "$stage/LICENSE"
+          Copy-Item 'LICENSE-MIT-legacy.txt' "$stage/LICENSE-MIT-legacy.txt"
+          Copy-Item 'NOTICE.md' "$stage/NOTICE.md"
+          git archive --format=tar.gz --prefix=Lards-Speedometer-source/ -o "$stage/PROJECT-SOURCE.tar.gz" $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Source archive failed' }
           "Source: $env:GITHUB_SHA" | Set-Content "$stage/BUILD.txt"
           "Windows x64; Qt 6.8.3 MSVC 2022 x64 runtime and compatible VC++ x64 runtime required; not included." | Add-Content "$stage/BUILD.txt"
           $files = @(Get-ChildItem $stage -Recurse -File | Sort-Object Name)
-          if ($files.Count -ne 4 -or @($files | Where-Object { $_.Extension -eq '.dll' }).Count -ne 0) { throw 'Unexpected package files' }
+          if ($files.Count -ne 7 -or @($files | Where-Object { $_.Extension -eq '.dll' }).Count -ne 0) { throw 'Unexpected package files' }
           $files | ForEach-Object {
             "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
           } | Set-Content "$stage/SHA256SUMS.txt" -Encoding ascii
@@ -198,12 +199,12 @@ jobs:
           $verify = Join-Path $env:RUNNER_TEMP 'speedo-designer-zip-verify'
           Expand-Archive -Path 'dist/LardsSpeedoDesigner-windows-x64-external-qt.zip' -DestinationPath $verify
           $root = Join-Path $verify 'LardsSpeedoDesigner'
-          $expected = @('BUILD.txt','LICENSE','README.md','SHA256SUMS.txt','speedo_designer.exe')
+          $expected = @('BUILD.txt','LICENSE','LICENSE-MIT-legacy.txt','NOTICE.md','PROJECT-SOURCE.tar.gz','README.md','SHA256SUMS.txt','speedo_designer.exe')
           $actual = @(Get-ChildItem $verify -File -Recurse | ForEach-Object { [IO.Path]::GetRelativePath($verify,$_.FullName).Replace('\','/') })
           $paths = @($expected | ForEach-Object { "LardsSpeedoDesigner/$_" })
           if ($actual.Count -ne $paths.Count -or (Compare-Object $paths $actual -CaseSensitive)) { throw 'Unexpected archive contents' }
           $lines = @(Get-Content "$root/SHA256SUMS.txt")
-          if ($lines.Count -ne 4) { throw 'Incorrect checksum count' }
+          if ($lines.Count -ne 7) { throw 'Incorrect checksum count' }
           $seen = @()
           foreach ($line in $lines) {
             if ($line -cmatch '^([0-9a-f]{64})  (.+)$') { $hash=$Matches[1]; $name=$Matches[2] }
@@ -213,9 +214,5 @@ jobs:
             if ((Get-FileHash (Join-Path $root $name) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) { throw "Checksum mismatch: $name" }
           }
           Write-Host 'Extracted designer archive verified'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LardsSpeedoDesigner-windows-x64-external-qt
-          path: dist/LardsSpeedoDesigner-windows-x64-external-qt.zip
-          if-no-files-found: error
-          retention-days: 14
+      - name: Hold new GPL binary distribution pending dependency review
+        run: Write-Host "Windows package validated locally; no binary artifact uploaded."

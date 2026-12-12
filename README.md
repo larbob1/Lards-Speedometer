@@ -36,4 +36,6 @@ To configure units, size or opacity before the first launch, copy `speedo.conf.e
 ## Designer
 Create or edit custom speedometers using the optional standalone [Lard's Speedo Designer](designer/README.md). No game required.
 
-[MIT license](LICENSE) · [Development notes](docs/integration.md)
+[GPL-3.0-only license](LICENSE) · [Licensing and source](NOTICE.md) · [Development notes](docs/integration.md)
+
+New versions of the mod and both designers use GPLv3. The published v0.1.0 experimental release remains MIT-licensed; see the [original license notice](LICENSE-MIT-legacy.txt). Third-party components retain their own licenses.

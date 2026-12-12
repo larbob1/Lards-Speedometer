@@ -25,3 +25,7 @@ The website will be linked from the main project README after deployment is veri
 ## Development
 
 See [build and release notes](DEVELOPMENT.md) for the WebAssembly toolchain, CI checks, known limitations and publication requirements.
+
+## License
+
+The project uses [GPL-3.0-only](../LICENSE) for new versions. The browser distribution will include the applicable source and third-party notices once reviewed.

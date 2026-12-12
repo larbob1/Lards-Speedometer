@@ -2,7 +2,7 @@
 
 The designer uses dynamically linked Qt 6 Widgets. The mod itself does not depend on Qt.
 
-Linux packages use system Qt libraries. Windows staged runtime bundles remain CI-only until distribution review is complete. An executable-only experimental artifact passed CI at run 48847664951, requiring the user to supply matching Qt and VC++ runtimes separately. It includes our MIT license and build provenance, but does not establish compliance for any future Qt bundle. Staged Windows offscreen and native startup passed run 48847002517; executable-only artifact packaging passed on both platforms at run 48847664951. No self-contained Windows bundle has been distributed. Current experimental downloads: [Windows executable only](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48854573777/artifacts/16558859323) and [Linux executable](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48854573777/artifacts/16558229584).
+Linux packages use system Qt libraries. Windows staged runtime bundles remain CI-only until distribution review is complete. An executable-only experimental artifact passed CI at run 48847664951, requiring the user to supply matching Qt and VC++ runtimes separately. That historical artifact includes the former MIT license and build provenance, but does not establish compliance for any future Qt bundle. Staged Windows offscreen and native startup passed run 48847002517; executable-only artifact packaging passed on both platforms at run 48847664951. No self-contained Windows bundle has been distributed. Current experimental downloads: [Windows executable only](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48854573777/artifacts/16558859323) and [Linux executable](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48854573777/artifacts/16558229584).
 
 Before distributing any bundled Qt binaries:
 - Inventory exact Qt modules, plugins and third-party binaries, and their respective licenses; remove unnecessary modules and plugins.
@@ -27,3 +27,7 @@ References:
 - https://doc.qt.io/qt-6.8/windows-deployment.html
 
 This is an engineering checklist, not a determination of legal compliance.
+
+## GPLv3 transition
+
+New project versions are GPL-3.0-only. Retain the former MIT notice, exact corresponding project source and dependency notices. Until the required dependency and source review is complete, native CI builds and validates archives locally but does not upload new binary packages. Earlier MIT artifacts are unaffected.
