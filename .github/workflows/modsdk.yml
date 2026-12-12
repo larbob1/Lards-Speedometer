@@ -368,6 +368,59 @@ jobs:
           if ((Get-Content "$root/mod.toml" -Raw) -notmatch '(?m)^\s*enabled\s*=\s*false\s*$') { throw 'Experimental manifest must be disabled by default' }
           if ((Get-Content "$root/BUILD.txt" -Raw) -notmatch [regex]::Escape($env:GITHUB_SHA)) { throw 'Wrong source commit' }
           Write-Host 'All archived files and checksums verified'
+      - name: Rebuild DLL from packaged project source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rebuild = Join-Path $env:RUNNER_TEMP 'speedo-source-rebuild'
+          New-Item -ItemType Directory -Path $rebuild | Out-Null
+          $package = Join-Path $env:RUNNER_TEMP 'speedo-package-verification/lards-speedo'
+          $archive = Join-Path $package 'PROJECT-SOURCE.tar.gz'
+          tar -xzf $archive -C $rebuild
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged source extraction failed' }
+          $source = Join-Path $rebuild 'Lards-Speedometer-source'
+          $build = Join-Path $rebuild 'build'
+          if (!(Test-Path "$source/CMakeLists.txt" -PathType Leaf) -or
+              !(Test-Path "$source/src/modsdk_entry.cpp" -PathType Leaf)) {
+            throw 'Packaged project source is incomplete'
+          }
+          cmake -S $source -B $build -A x64 -DSPEEDO_BUILD_MOD=ON -DSPEEDO_BUILD_DESIGNER=OFF -DBUILD_TESTING=OFF "-Dmodsdk_DIR=$env:SPEEDO_SDK_CMAKE_DIR" "-DSPEEDO_MODSDK_INCLUDE_DIR=$env:SPEEDO_SDK_INCLUDE_DIR"
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged source configure failed' }
+          cmake --build $build --config Release --target lards_speedo speedo_modsdk_adapter_tests
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged source rebuild failed' }
+          & "$build/Release/speedo_modsdk_adapter_tests.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Rebuilt SDK adapter tests failed' }
+          $rebuilt = Get-Item "$build/out/mods/lards-speedo/LardsSpeedo.dll" -ErrorAction Stop
+          $original = Get-Item "$package/LardsSpeedo.dll" -ErrorAction Stop
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or !$vs) { throw 'MSVC toolchain not found' }
+          $dumpbin = Get-ChildItem "$vs/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe" -File | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$dumpbin) { throw 'dumpbin not found' }
+          function Get-DllIdentity($dll) {
+            $headers = & $dumpbin.FullName /headers $dll | Out-String
+            if ($LASTEXITCODE -ne 0 -or $headers -notmatch '(?im)^\s*8664\s+machine\s*\(x64\)' -or $headers -notmatch '(?im)^\s+DLL\s*$') { throw 'Expected x64 DLL' }
+            $imports = & $dumpbin.FullName /dependents $dll | Out-String
+            if ($LASTEXITCODE -ne 0) { throw 'Dependency check failed' }
+            $exports = & $dumpbin.FullName /exports $dll | Out-String
+            if ($LASTEXITCODE -ne 0 -or $exports -notmatch '\bmodsdk_mod_load\b') { throw 'Entry point check failed' }
+            return [ordered]@{
+              sha256 = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()
+              dependencies = @([regex]::Matches($imports, '(?im)^\s+([^\s]+\.dll)\s*$') | ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() } | Sort-Object -Unique)
+            }
+          }
+          $before = Get-DllIdentity $original.FullName
+          $after = Get-DllIdentity $rebuilt.FullName
+          if ($before.dependencies.Count -eq 0 -or (Compare-Object $before.dependencies $after.dependencies -CaseSensitive)) { throw 'Rebuilt DLL dependency mismatch' }
+          [ordered]@{
+            project_commit = $env:GITHUB_SHA
+            source_archive_sha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            original = $before
+            rebuilt = $after
+            same_binary_hash = ($before.sha256 -ceq $after.sha256)
+            adapter_tests_passed = $true
+          } | ConvertTo-Json -Depth 6 | Set-Content audit/packaged-source-rebuild.json -Encoding utf8
+          Write-Host 'Packaged project source rebuilt and adapter tests passed; byte-identical output is not required.'
       - name: Retain binary audit
         if: always()
         uses: actions/upload-artifact@v4
