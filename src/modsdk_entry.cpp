@@ -50,7 +50,12 @@ void on_tick(void* user){
             const auto r=s.runtime.key(k);
             if(r.save_attempted&&!r.saved)s.log(MODSDK_LOG_WARN,"Speedometer configuration could not be saved");
         });
-        s.runtime.tick(Clock::now(),[&]{return s.speed.read();});
+        const auto now=Clock::now();
+        if(const auto retry=s.runtime.retry_save(now);retry){
+            if(*retry)s.log(MODSDK_LOG_INFO,"Speedometer configuration retry succeeded");
+            else s.log(MODSDK_LOG_WARN,"Speedometer configuration retry failed");
+        }
+        s.runtime.tick(now,[&]{return s.speed.read();});
         s.heartbeat.store(milliseconds(),std::memory_order_release);
     }catch(...){
         s.heartbeat.store(-1,std::memory_order_release);

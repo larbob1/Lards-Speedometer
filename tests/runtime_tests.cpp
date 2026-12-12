@@ -60,5 +60,43 @@ int main(){
     check(missing.flush(),"retry succeeds");
     Preferences saved;
     check(load_runtime_preferences(root,saved)==ConfigResult::ok&&saved.x_percent==95,"retry persisted position");
+    // Adapter retry path: no repeated disk I/O per tick, and no save while
+    // editing an uncommitted position. Retry automatically after recovery.
+    fs::remove(root/"speedo.conf");
+    fs::create_directory(root/"speedo.conf");
+    missing.key(ControlKey::f4);missing.key(ControlKey::left);
+    key=missing.key(ControlKey::f4);
+    check(key.save_attempted&&!key.saved,"explicit save initially fails");
+    using namespace std::chrono_literals;
+    check(!missing.retry_save(now),"retry initially deferred");
+    check(!missing.retry_save(now+1999ms),"retry rate limited");
+    auto retry=missing.retry_save(now+2s);
+    check(retry.has_value()&&!*retry,"retry reports failure");
+    fs::remove(root/"speedo.conf");
+    missing.key(ControlKey::f4);missing.key(ControlKey::left);
+    check(!missing.retry_save(now+4s)&&!fs::exists(root/"speedo.conf"),"no retry during unfinished edit");
+    missing.key(ControlKey::f4);
+    check(load_runtime_preferences(root,saved)==ConfigResult::ok&&saved.x_percent==93,"new explicit save persists latest edit");
+    check(!missing.retry_save(now+6s),"successful save clears retry");
+    // Exhaustion is bounded even when the destination remains invalid.
+    fs::remove(root/"speedo.conf");
+    fs::create_directory(root/"speedo.conf");
+    missing.key(ControlKey::f4);missing.key(ControlKey::right);missing.key(ControlKey::f4);
+    check(!missing.retry_save(now+10s),"new save re-arms retry");
+    for(int n=1;n<=3;++n){
+        retry=missing.retry_save(now+10s+2s*n);
+        check(retry.has_value()&&!*retry,"bounded retry fails while blocked");
+    }
+    fs::remove(root/"speedo.conf");
+    check(!missing.retry_save(now+20s)&&!fs::exists(root/"speedo.conf"),"retry budget exhausted");
+    // An explicit later save re-arms recovery; allow an automatic success.
+    fs::create_directory(root/"speedo.conf");
+    missing.key(ControlKey::f4);missing.key(ControlKey::right);missing.key(ControlKey::f4);
+    check(!missing.retry_save(now+22s),"retry rearmed");
+    fs::remove(root/"speedo.conf");
+    retry=missing.retry_save(now+24s);
+    check(retry.has_value()&&*retry,"automatic retry recovers");
+    check(load_runtime_preferences(root,saved)==ConfigResult::ok&&saved.x_percent==95,"automatic retry persisted position");
+    check(!missing.retry_save(now+26s),"no further retries after success");
     return failures?1:0;
 }

@@ -47,6 +47,8 @@ public:
         // Persist when movement mode ends, not on every arrow.
         if(action.save){
             pending_save_=true;
+            retry_count_=0;
+            retry_due_.reset();
             result.save_attempted=true;
             result.saved=flush();
         }
@@ -58,6 +60,16 @@ public:
         if(!pending_save_)return true;
         if(!save_runtime_preferences(root_,preferences_))return false;
         pending_save_=false;return true;
+    }
+    // Only the control thread retries explicit failed saves. Bound the
+    // number and frequency; never persist an unfinished position edit.
+    std::optional<bool> retry_save(Bridge::Time now){
+        if(!pending_save_||controls_.moving()||retry_count_>=3)return std::nullopt;
+        if(!retry_due_){retry_due_=now+std::chrono::seconds(2);return std::nullopt;}
+        if(now<*retry_due_)return std::nullopt;
+        ++retry_count_;
+        retry_due_=now+std::chrono::seconds(2);
+        return flush();
     }
     template<class Read>
     void tick(Bridge::Time now,Read&& read){
@@ -76,5 +88,7 @@ private:
     UiMailbox mailbox_;
     UiSnapshot render_ui_{};
     bool pending_save_=false;
+    unsigned retry_count_=0;
+    std::optional<Bridge::Time> retry_due_;
 };
 } // namespace lards_speedo
