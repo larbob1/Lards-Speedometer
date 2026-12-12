@@ -17,8 +17,8 @@ The mod displays vehicle speed without changing vehicle physics. The designer is
 
 **v0.1.0 Experimental — not a stable release.** Windows/Linux core tests, SDK compilation and package integrity checks passed for the candidate below. Gameplay compatibility and performance have not been verified.
 
-1. Download the [Windows x64 mod ZIP](https://github.com/larbob1/Lards-Speedometer/actions/runs/48916701361/artifacts/16591132309). GitHub Actions may require sign-in and wrap the mod ZIP in a second archive.
-2. Verify the inner ZIP SHA-256 against the value below and the extracted files against `SHA256SUMS.txt`.
+1. Download [LardsSpeedo-beta.zip](https://github.com/larbob1/Lards-Speedometer/releases/download/v0.1.0-experimental.1/LardsSpeedo-beta.zip) from the [published v0.1.0 experimental prerelease](https://github.com/larbob1/Lards-Speedometer/releases/tag/v0.1.0-experimental.1).
+2. Verify the downloaded ZIP SHA-256 against the value below and the extracted files against the package's internal `SHA256SUMS.txt`. The release ZIP was renamed for distribution; compare its hash rather than relying on the original filename in the external checksum list.
 3. With the game closed, confirm that the loader supports the required ModSDK API, host and game build.
 4. Extract the `lards-speedo` folder into the compatible loader's documented mods directory.
 5. The mod is disabled by default. Enable it only through the documented loader procedure after compatibility is confirmed. Use offline story mode.
@@ -27,7 +27,7 @@ The mod displays vehicle speed without changing vehicle physics. The designer is
 
 **Candidate source:** [54eea7d4738af0968299269bfb0c364e6db00df5](https://github.com/larbob1/Lards-Speedometer/commit/54eea7d4738af0968299269bfb0c364e6db00df5)
 
-Inner ZIP SHA-256:
+Published ZIP SHA-256:
 ```text
 b0ee4872a277c3c7b36f7e7a2babdca2bc1099e0f003c48b85214921391d94e1
 ```
@@ -39,7 +39,7 @@ DLL SHA-256:
 
 [Build and package checks](https://github.com/larbob1/Lards-Speedometer/actions/runs/48916701361) · [Core tests](https://github.com/larbob1/Lards-Speedometer/actions/runs/48916701497) · [Compatibility and testing guide](https://github.com/larbob1/Lards-Speedometer/blob/54eea7d4738af0968299269bfb0c364e6db00df5/docs/experimental-validation.md)
 
-The hashes above are from the candidate's CI build logs. Actions artifacts are temporary; see [Releases](https://github.com/larbob1/Lards-Speedometer/releases) for permanent packages when published.
+The published ZIP's GitHub asset digest matches the verified CI candidate. The permanent mod download is available under [Releases](https://github.com/larbob1/Lards-Speedometer/releases). Designer CI artifacts remain temporary.
 
 ## Controls
 
@@ -63,12 +63,12 @@ To import a custom speedometer, copy its `.speedo` file into `lards-speedo/theme
 
 Create, edit, preview and export your own speedometers using the optional standalone designer. It runs independently of the game.
 
-- [Linux designer](https://github.com/larbob1/Lards-Speedometer/actions/runs/48916701351/artifacts/16591037331) — current candidate; requires system Qt 6 Widgets.
-- [Windows designer](https://github.com/larbob1/Lards-Speedometer/actions/runs/48855480535/artifacts/16561415006) — older passing experimental candidate (`e90cb3ac`); requires matching Qt 6.8.3 and VC++ runtime. The current Windows GUI test times out, so a new Windows designer package is not offered yet.
+- [Linux designer](https://github.com/larbob1/Lards-Speedometer/actions/runs/48918866762/artifacts/16592497866) — passing experimental candidate (`0ce6976`); requires system Qt 6 Widgets.
+- [Windows designer](https://github.com/larbob1/Lards-Speedometer/actions/runs/48918866762/artifacts/16592428409) — passing experimental candidate (`0ce6976`); requires matching Qt 6.8.3 and VC++ runtime.
 - [Designer installation and usage guide](https://github.com/larbob1/Lards-Speedometer/blob/Dev/designer/README.md)
 - [Custom theme format](https://github.com/larbob1/Lards-Speedometer/blob/Dev/docs/custom-themes.md)
 
-A browser-based designer is planned for GitHub Pages. It is not yet available.
+The existing designer has compiled to WebAssembly and passed browser startup smoke tests in Chromium and Firefox. Full browser editing validation, redistribution review and GitHub Pages deployment are pending. It is not yet available online.
 
 ## Source and license
 
