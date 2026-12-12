@@ -6,6 +6,7 @@ on:
       - '.github/workflows/web-source-rebuild.yml'
       - 'web-designer/rebuild_qt.sh'
       - 'web-designer/rebuild_site.sh'
+      - 'web-designer/extract_project_source.py'
       - 'web-designer/stage_distribution_notices.py'
       - 'web-designer/collect_qt_notices.py'
       - 'designer/**'
@@ -54,7 +55,11 @@ jobs:
           set -euo pipefail
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           prefix="$RUNNER_TEMP/qt-source-install"
-          bash web-designer/rebuild_site.sh "$prefix" "$QT_HOST_PATH" build-source-wasm source-site/Lards-Speedometer "$RUNNER_TEMP/qt-rebuild"
+          project_archive="$RUNNER_TEMP/PROJECT-SOURCE.tar.gz"
+          git archive --format=tar.gz --prefix=Lards-Speedometer/ --output="$project_archive" "$GITHUB_SHA"
+          project_digest="$(sha256sum "$project_archive" | cut -d ' ' -f 1)"
+          bash web-designer/rebuild_site.sh "$prefix" "$QT_HOST_PATH" build-source-wasm source-site/Lards-Speedometer "$RUNNER_TEMP/qt-rebuild" --archive "$project_archive" "$project_digest"
+          grep -Fx "Source: $GITHUB_SHA" source-site/Lards-Speedometer/BUILD.txt
       - name: Reconcile source-built candidate notices
         run: |
           set -euo pipefail
@@ -145,7 +150,7 @@ jobs:
           bundle="$RUNNER_TEMP/web-source-inputs"
           mkdir "$bundle"
           (cd "$work" && sha256sum -c review/SOURCE-SHA256SUMS.txt)
-          git archive --format=tar.gz --prefix=Lards-Speedometer/ --output="$bundle/PROJECT-SOURCE.tar.gz" "$GITHUB_SHA"
+          cp "$RUNNER_TEMP/PROJECT-SOURCE.tar.gz" "$bundle/PROJECT-SOURCE.tar.gz"
           cp "$work/qtbase-everywhere-src-6.12.1.tar.xz" "$work/qtsvg-everywhere-src-6.12.1.tar.xz" "$bundle/"
           (cd "$bundle" && sha256sum -c "$work/review/SOURCE-SHA256SUMS.txt")
           emsrc="$RUNNER_TEMP/emscripten-source"

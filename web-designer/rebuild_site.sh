@@ -2,8 +2,8 @@
 # Build only the production designer, using an independently rebuilt Qt kit.
 # Requires the pinned Emscripten environment and matching Qt host tools.
 set -euo pipefail
-if [[ $# != 5 ]]; then
-  echo "Usage: $0 qt-target-prefix host-qt-path build-directory site-directory review-directory" >&2
+if [[ $# != 5 && $# != 8 ]] || [[ $# == 8 && "$6" != "--archive" ]]; then
+  echo "Usage: $0 qt-target-prefix host-qt-path build-directory site-directory review-directory [--archive project.tar.gz trusted-sha256]" >&2
   exit 2
 fi
 project="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,8 +19,15 @@ test ! -e "$build"
 test ! -e "$site"
 test -d "$review"
 emcc --version | grep -F 'bc569045b14c3fa7b960734ed2c50da7b20adea4'
-sha="$(git -C "$project" rev-parse HEAD)"
-test -z "$(git -C "$project" status --porcelain --untracked-files=no)"
+if [[ $# == 8 ]]; then
+  # Reconstruct from the verified tarball, never from a mutable extracted tree.
+  source_dir="$build.source"
+  sha="$(python3 "$project/web-designer/extract_project_source.py" "$7" "$8" "$source_dir")"
+  project="$source_dir/Lards-Speedometer"
+else
+  sha="$(git -C "$project" rev-parse HEAD)"
+  test -z "$(git -C "$project" status --porcelain --untracked-files=no)"
+fi
 cmake -S "$project" -B "$build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$prefix/lib/cmake/Qt6/qt.toolchain.cmake" \
   -DQT_HOST_PATH="$host" -DQt6_DIR="$prefix/lib/cmake/Qt6" \

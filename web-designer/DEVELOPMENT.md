@@ -74,3 +74,13 @@ Successful source-built CI run 49020270507 at 27dd359 validated the shared produ
 ### Emscripten source preservation
 
 Source-built run 49022400975 at 70810a172d852f3dd26ebe0ede515d698a2b6f9d passed. The retained artifact 16638423847 was independently opened and verified: outer SHA-256 d902de949ec5a5243ca57daf1e775ffe5322706b2f7fc52e9fe99d893a0a3dd5, all four manifest entries match, Git archive PAX commit matches, Qt archive hashes match the pinned inputs, and the project archive contains the license and both rebuild scripts. The next revision retains exact Git archives of Emscripten and emsdk and compares nine notice files and three JavaScript templates with installed toolchain copies. The pinned upstream Emscripten tree contains all twelve paths and identifies three test submodules excluded by git archive. These checks are scoped correspondence evidence, not proof of all linked runtime objects or a complete compiler reconstruction. The new retention and comparison steps await CI verification. The 14-day artifacts are not a permanent source offer.
+
+### Reconstruct directly from the preserved project archive
+
+Run 49026121561 completed successfully; artifact 16638754104 was independently checked against its published SHA-256 25737d8c9862c67193f063a96db9fcc3618d9399694970bd784d4756e956eabf. All seven manifest digests matched, as did the three Git archive commit headers and all twelve recorded Emscripten file hashes against the archived source. CI reports comparison with installed runtime copies; the independent archive check does not reproduce that comparison. The project archive does not include .git. The standalone build therefore now supports an archive mode (Python 3.12 or newer). From the exact reviewed source's scripts, pass the archive and a trusted externally verified SHA-256:
+
+```sh
+bash web-designer/rebuild_site.sh /tmp/speedo-qt-install "$QT_HOST_PATH" /tmp/speedo-web-build /tmp/speedo-site/Lards-Speedometer /tmp/speedo-qt-work --archive /path/to/PROJECT-SOURCE.tar.gz <trusted-project-archive-sha256>
+```
+
+Replace the placeholder with the reviewed digest; an untrusted accompanying manifest alone is not authentication. The helper checks the compressed bytes, validates the embedded Git archive revision and bounded regular-file paths, rejects symlinks and existing destinations, and extracts to a new sibling directory of the requested build path. CI now builds from the actual archive it retains, rather than a checkout. New archive mode and CI integration are pending verification. Matching Qt host tools and Emscripten compiler are still required. Distribution remains unapproved.

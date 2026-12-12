@@ -1,6 +1,10 @@
 """Fast fail-closed checks of the standalone shell recipes; no Qt download."""
 import os
+import hashlib
+import io
+import tarfile
 from pathlib import Path
+from extract_project_source import extract
 import subprocess
 import tempfile
 import unittest
@@ -81,6 +85,64 @@ class RecipeTests(unittest.TestCase):
                            self.root / "site", self.root)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.root / "unexpected").exists())
+
+
+class ProjectArchiveTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.archive = self.root / "project.tar.gz"
+        self.dest = self.root / "source"
+        self.commit = "a" * 40
+
+    def make_archive(self, extra=None, commit=True):
+        names = ["CMakeLists.txt", "LICENSE", "LICENSE-MIT-legacy.txt", "NOTICE.md",
+                 "web-designer/package_site.py", "web-designer/rebuild_site.sh"]
+        headers = {"comment": self.commit} if commit else {}
+        with tarfile.open(self.archive, "w:gz", format=tarfile.PAX_FORMAT,
+                          pax_headers=headers) as out:
+            for name in names:
+                content = b"fixture"
+                member = tarfile.TarInfo("Lards-Speedometer/" + name)
+                member.size = len(content)
+                out.addfile(member, io.BytesIO(content))
+            if extra is not None:
+                out.addfile(extra)
+        return hashlib.sha256(self.archive.read_bytes()).hexdigest()
+
+    def test_exact_archive_without_git(self):
+        self.assertEqual(extract(self.archive, self.make_archive(), self.dest), self.commit)
+        self.assertFalse((self.dest / "Lards-Speedometer/.git").exists())
+        self.assertEqual((self.dest / "Lards-Speedometer/LICENSE").read_bytes(), b"fixture")
+
+    def test_wrong_hash(self):
+        self.make_archive()
+        with self.assertRaises(ValueError):
+            extract(self.archive, "0" * 64, self.dest)
+        self.assertFalse(self.dest.exists())
+
+    def test_missing_identity(self):
+        with self.assertRaises(ValueError):
+            extract(self.archive, self.make_archive(commit=False), self.dest)
+        self.assertFalse(self.dest.exists())
+
+    def test_unsafe_members(self):
+        for name in ("Lards-Speedometer/../outside", "/absolute", "Lards-Speedometer/LICENSE"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                extract(self.archive, self.make_archive(tarfile.TarInfo(name)), self.dest)
+            self.assertFalse(self.dest.exists())
+        link = tarfile.TarInfo("Lards-Speedometer/link")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "../outside"
+        with self.assertRaises(ValueError):
+            extract(self.archive, self.make_archive(link), self.dest)
+        self.assertFalse(self.dest.exists())
+
+    def test_existing_destination(self):
+        self.dest.mkdir()
+        with self.assertRaises(ValueError):
+            extract(self.archive, self.make_archive(), self.dest)
 
 
 if __name__ == "__main__":
