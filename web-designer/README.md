@@ -1,39 +1,32 @@
-# Browser designer: release preparation
+# Browser designer: Qt WebAssembly port
 
-Status: planned; no browser implementation or public Pages deployment exists yet.
+Status: initial port and compile-only CI; not deployed. The owner chose to reuse the existing native Qt Widgets editor rather than rewrite it.
 
-## Product scope
+## Design
 
-The web designer is an independent, static, client-side application. It imports, edits, previews and downloads version 1 .speedo files. It never requires game files, ModSDK, Qt installation, user accounts, a database or server-side processing. The native designer remains supported separately. No runtime mod changes are required to deliver the web designer.
+Build the existing designer/main.cpp with Qt 6.8.3 and Emscripten 3.1.56, single-threaded. Reuse the exact editor model, templates, renderer, parser, serializer, undo/redo and layer controls. The mod and native designer remain separate build targets. No new theme format, JS parser, backend service, accounts or game access.
 
-## Proposed implementation
+Browser-specific adaptations: asynchronous file import and download, filename validation, nonblocking color and discard dialogs. The browser export API requests a download but cannot confirm it completed; the UI does not mark it saved. Browser tab closure is not yet intercepted. The Qt import API delivers the selected bytes before the 8 KiB parser limit is applied; a pre-read browser file-size guard is a release gate.
 
-- TypeScript UI, HTML Canvas preview, keyboard-accessible inspector and layer list.
-- Shared C++ core compiled with Emscripten to WebAssembly for theme validation, canonical import/export, speed conversion and draw-command generation. Use the existing headers rather than a second parser or independent speed math.
-- Browser-only file import/download, bounded input reads, explicit unsaved changes confirmation and an undo/redo model. Do not write to game files or access unrelated files.
-- Support all nine existing layer types, all four built-in templates, MPH/km/h, speed simulation, gauge range, position, color, opacity and layer order within the existing v1 format. Keep the format limits and portable filename rules.
-- Use relative asset URLs so deployment under /Lards-Speedometer/ works. No external CDN dependency, telemetry, remote theme execution, or inline user-provided HTML.
-- Keep the browser build separate from the existing desktop and DLL CMake targets. Pin toolchain and package lockfile before release.
+## Build
 
-## CI and Pages contract
+Use matching host Qt 6.8.3 and wasm_singlethread Qt 6.8.3 with Emscripten 3.1.56 activated. Configure with the WASM Qt kit's qt-cmake:
 
-Development lives on Dev under web-designer/. Keep main as the public distribution branch.
+    qt-cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DSPEEDO_BUILD_DESIGNER=ON -DSPEEDO_BUILD_MOD=OFF
+    cmake --build build-wasm --target speedo_designer
 
-Create .github/workflows/web-designer.yml on Dev once an executable implementation exists. On Dev pushes, build with pinned dependencies, run native/shared-core and WASM parity tests, browser tests and static build checks. Upload only the tested static site as an Actions artifact named speedo-web-designer-site, with index.html at its root. Set the workflow display name to Web designer checks. Do not deploy automatically from Dev.
+Serve generated HTML/JS/WASM via a local HTTP server, not file://. The compile-only CI workflow intentionally does not upload or deploy the binary until redistribution review and browser validation. Single-threaded avoids requiring cross-origin isolation headers.
 
-The public main branch has a manually dispatched Pages preparation/deployment workflow. It must accept an exact reviewed Dev commit and passing CI run ID, verify the run identity, download the static artifact, and publish only that artifact to GitHub Pages. Pages configuration is an owner action; use Settings > Pages > Build and deployment > Source > GitHub Actions. The intended address is https://larbob1.github.io/Lards-Speedometer/ (not live until successfully deployed).
+## Release gates
 
-## Required release gates
+- [ ] WASM compilation succeeds and generated loader files are complete.
+- [ ] Native tests remain green; diagnose existing unrelated Windows GUI timeout.
+- [ ] Browser launch in Chromium and Firefox under repository subpath.
+- [ ] Browser import size preflight, cancellation, export and reimport; compare canonical files to runtime parser.
+- [ ] Exercise all layer types and templates, preview at both units, history and reorder, color picker, invalid input, unsaved-change handling and keyboard controls.
+- [ ] Handle browser tab closure and verify browser download behavior; document limitations.
+- [ ] Review exact Qt static-link distribution obligations (including matching corresponding source, notices and user relinking/rebuild requirements as applicable), dependency inventory and licenses. No public WASM artifact until reviewed.
+- [ ] Promote a validated static site with index.html at its root as speedo-web-designer-site, in a successful Dev push workflow named Web designer checks.
+- [ ] Manually dispatch the existing gated Pages workflow on main with the reviewed Dev SHA and CI run ID. Verify deployed URL before linking from public README.
 
-- [ ] Build and test actual browser editor; no placeholder or mock designer promoted.
-- [ ] Native/wasm round trips for every layer and template; compare runtime draw commands across units and representative speed values.
-- [ ] Verify invalid input, 8 KiB limit, 32-layer limit, portable filenames and version rejection.
-- [ ] Browser tests: import, edit, reorder, undo/redo, live preview, download, reopen; keyboard use and unsaved edits.
-- [ ] Test Chromium and Firefox; document any other browser limitations.
-- [ ] Verify relative paths, WASM loading, no external requests during editing, and clean deployment artifact.
-- [ ] Manual visual comparison against runtime backend; document font/antialiasing differences.
-- [ ] Review licenses, dependency inventory and asset provenance.
-- [ ] Approve the exact source SHA and successful run before deployment.
-- [ ] Smoke test the deployed URL and downloaded .speedo file before adding a live designer link to the public README.
-
-The mod's experimental release is independent of the browser designer milestone.
+The intended address is https://larbob1.github.io/Lards-Speedometer/. The experimental mod release remains independent of this milestone.

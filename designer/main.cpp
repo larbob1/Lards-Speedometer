@@ -27,6 +27,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QDebug>
+#include <QPointer>
 #include <QSpinBox>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -190,6 +191,12 @@ public:
         range_=new QSpinBox;range_->setRange(10,1000);form->addRow("Gauge range MPH",range_);
         auto* set_range=new QPushButton("Apply gauge range");right->addWidget(set_range);
         right->addStretch();
+#ifdef Q_OS_WASM
+        auto* download_row=new QHBoxLayout;root->addLayout(download_row);
+        download_row->addWidget(new QLabel("Download filename"));
+        download_name_=new QLineEdit("My-Speedometer.speedo");
+        download_name_->setMaxLength(71);download_row->addWidget(download_name_,1);
+#endif
         status_=new QLabel;status_->setWordWrap(true);root->addWidget(status_);
         connect(layers_,&QListWidget::currentRowChanged,this,[this](int i){
             const int previous=canvas_->selected;
@@ -212,21 +219,37 @@ public:
         connect(undo_,&QPushButton::clicked,this,[this]{finish(designer_.undo(),layers_->currentRow());});
         connect(redo_,&QPushButton::clicked,this,[this]{finish(designer_.redo(),layers_->currentRow());});
         connect(reset,&QPushButton::clicked,this,[this]{
-            if(!confirm_replace())return;
-            Designer fresh;
-            finish(designer_.replace_theme(fresh.theme()),0);
+            replace_when_confirmed([this]{
+                Designer fresh;
+                finish(designer_.replace_theme(fresh.theme()),0);
+            });
         });
         connect(slider,&QSlider::valueChanged,this,[this,reading](int n){canvas_->mph=n;reading->setText(QString::number(n));canvas_->update();});
         connect(units,&QComboBox::currentIndexChanged,this,[this](int n){canvas_->unit=n?Unit::kmh:Unit::mph;canvas_->update();});
         connect(picker,&QPushButton::clicked,this,[this]{bool ok=false;auto c=color_->text().toUInt(&ok,16);
+#ifdef Q_OS_WASM
+            auto* dialog=new QColorDialog(ok?color_of(c):QColor(Qt::white),this);
+            dialog->setWindowTitle("Layer color");
+            dialog->setOption(QColorDialog::ShowAlphaChannel);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            connect(dialog,&QColorDialog::colorSelected,this,[this](const QColor& selected){
+                if(selected.isValid())color_->setText(QString("%1").arg(packed(selected),8,16,QChar('0')));
+            });
+            dialog->QDialog::open();
+#else
             const auto selected=QColorDialog::getColor(ok?color_of(c):QColor(Qt::white),this,"Layer color",QColorDialog::ShowAlphaChannel);
-            if(selected.isValid())color_->setText(QString("%1").arg(packed(selected),8,16,QChar('0')));});
+            if(selected.isValid())color_->setText(QString("%1").arg(packed(selected),8,16,QChar('0')));
+#endif
+        });
         connect(apply,&QPushButton::clicked,this,[this]{apply_properties();});
         connect(set_range,&QPushButton::clicked,this,[this]{if(apply_pending())finish(true,layers_->currentRow());});
         connect(use_preset,&QPushButton::clicked,this,[this,presets]{
             constexpr std::array<Theme,4> choices={Theme::digital_sport,Theme::classic_analog,Theme::minimal,Theme::vice_neon};
             const auto i=presets->currentIndex();
-            if(i>=0&&std::size_t(i)<choices.size()&&confirm_replace())finish(designer_.use_template(choices[std::size_t(i)]),0);
+            if(i>=0&&std::size_t(i)<choices.size()){
+                const auto choice=choices[std::size_t(i)];
+                replace_when_confirmed([this,choice]{finish(designer_.use_template(choice),0);});
+            }
         });
         connect(open,&QPushButton::clicked,this,[this]{import_file();});
         connect(save,&QPushButton::clicked,this,[this]{export_file();});
@@ -300,7 +323,12 @@ public:
     }
 protected:
     void closeEvent(QCloseEvent* event) override{
+#ifdef Q_OS_WASM
+        if(!dirty())event->accept();
+        else{event->ignore();status_->setText("Export your changes before closing. Browser tab closure is not intercepted.");}
+#else
         if(confirm_replace())event->accept();else event->ignore();
+#endif
     }
 private:
     QStringList field_values() const{
@@ -309,13 +337,36 @@ private:
         values.append(text_->text());values.append(color_->text());values.append(range_->text());
         return values;
     }
+    bool dirty() const{
+        return designer_.export_text()!=saved_text_||field_values()!=inspected_values_;
+    }
+    void replace_when_confirmed(std::function<void()> continuation){
+#ifdef Q_OS_WASM
+        if(!dirty()){continuation();return;}
+        auto* box=new QMessageBox(QMessageBox::Warning,"Unsaved design",
+            "Discard current changes? Choose Cancel to keep editing or export first.",
+            QMessageBox::Discard|QMessageBox::Cancel,this);
+        box->setDefaultButton(QMessageBox::Cancel);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        connect(box,&QMessageBox::finished,this,[box,continuation=std::move(continuation)](int){
+            if(box->standardButton(box->clickedButton())==QMessageBox::Discard)continuation();
+        });
+        box->QDialog::open();
+#else
+        if(confirm_replace())continuation();
+#endif
+    }
     bool confirm_replace(){
-        if(designer_.export_text()==saved_text_&&field_values()==inspected_values_)return true;
+        if(!dirty())return true;
+#ifdef Q_OS_WASM
+        return false; // Browser callers must use the asynchronous continuation.
+#else
         const auto choice=QMessageBox::warning(this,"Unsaved design",
             "Export your changes before continuing?",
             QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel,QMessageBox::Cancel);
         if(choice==QMessageBox::Save)return export_file();
         return choice==QMessageBox::Discard;
+#endif
     }
     bool apply_pending(){
         if(field_values()==inspected_values_)return true;
@@ -382,8 +433,26 @@ private:
         canvas_->update();status_->setText("Design updated");return true;
     }
     void import_file(){
+#ifdef Q_OS_WASM
+        const QPointer<Window> guard(this);
+        QFileDialog::getOpenFileContent("Speedometer (*.speedo)",[guard](const QString& name,const QByteArray& bytes){
+            if(!guard||name.isEmpty())return;
+            if(bytes.size()>8192){guard->status_->setText("Theme exceeds 8 KiB");return;}
+            CustomTheme candidate;std::size_t line=0;
+            if(!parse_custom_theme(std::string_view(bytes.constData(),std::size_t(bytes.size())),candidate,&line)){
+                guard->status_->setText(QString("Invalid theme at line %1").arg(qulonglong(line)));return;
+            }
+            guard->replace_when_confirmed([guard,candidate]{
+                if(!guard)return;
+                const bool ok=guard->designer_.replace_theme(candidate);
+                guard->finish(ok,0);
+                if(ok)guard->saved_text_=guard->designer_.export_text();
+            });
+        },this);
+#else
         const auto path=QFileDialog::getOpenFileName(this,"Import speedometer",{},"Speedometer (*.speedo)");
         if(!path.isEmpty())import_path(path);
+#endif
     }
     bool import_path(const QString& path){
         QFile file(path);
@@ -403,6 +472,18 @@ private:
     }
     bool export_file(){
         if(!apply_pending())return false;
+#ifdef Q_OS_WASM
+        const auto name=download_name_->text().toUtf8();
+        if(!valid_theme_filename(std::string_view(name.constData(),std::size_t(name.size())))){
+            status_->setText("Use 1-64 letters, digits, hyphens or underscores followed by .speedo; avoid reserved names");return false;
+        }
+        const auto bytes=designer_.export_text();
+        if(bytes.empty()){status_->setText("Export failed");return false;}
+        QFileDialog::saveFileContent(QByteArray(bytes.data(),qsizetype(bytes.size())),download_name_->text(),this);
+        // Browser download completion is not observable through Qt; do not claim a saved file.
+        status_->setText("Download requested. Verify the file in your browser downloads before discarding edits.");
+        return true;
+#else
         QFileDialog dialog(this,"Export speedometer");
         dialog.setAcceptMode(QFileDialog::AcceptSave);
         dialog.setFileMode(QFileDialog::AnyFile);
@@ -412,6 +493,7 @@ private:
         if(dialog.exec()!=QDialog::Accepted)return false;
         const auto paths=dialog.selectedFiles();
         return paths.size()==1&&!paths.front().isEmpty()&&export_path(paths.front());
+#endif
     }
     bool export_path(const QString& path){
         if(!apply_pending())return false;
@@ -440,6 +522,9 @@ private:
         saved_text_=bytes;
         status_->setText("Theme exported");return true;
     }
+#ifdef Q_OS_WASM
+    QLineEdit* download_name_{};
+#endif
     std::string saved_text_;QStringList inspected_values_;
     Designer designer_;Canvas* canvas_;
     QListWidget* layers_{};QComboBox* kinds_{};QPushButton *undo_{},*redo_{};
@@ -451,9 +536,11 @@ int main(int argc,char** argv){
     QApplication app(argc,argv);
     Window window;
     window.show();
+#ifndef Q_OS_WASM
     if(app.arguments().contains("--smoke-test")){
         app.processEvents();
         return window.smoke_test()?0:1;
     }
+#endif
     return app.exec();
 }
