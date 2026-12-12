@@ -182,6 +182,48 @@ jobs:
           # The SDK may intentionally configure its ImGui headers differently.
           # Preserve any mismatch as evidence; distribution remains blocked.
           if (@($results | Where-Object { !$_.match }).Count) { Write-Warning 'ImGui source differs; exact SDK modifications need review' }
+      - name: Enforce reviewed SDK input inventory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actual = Get-Content audit/sdk-actual-build-inputs.json -Raw | ConvertFrom-Json
+          $sdkSource = Get-Content audit/sdk-source-correspondence.json -Raw | ConvertFrom-Json
+          $imguiSource = Get-Content audit/imgui-source-correspondence.json -Raw | ConvertFrom-Json
+          $inventory = Get-Content audit/sdk-distribution-inventory.json -Raw | ConvertFrom-Json
+          $expected = [ordered]@{
+            'cl:include/imgui/imconfig.h' = 'd9eebb853e534e39692f96c7521146f77017c9096c6945a5635a0737abefe48e'
+            'cl:include/imgui/imgui.h' = 'c4dcee70b1b8cc8eac755a6fad7d537a84ef06e739c1f68a7a92030bd2e0be18'
+            'cl:include/modsdk/modsdk.h' = 'ca73f33404e291937c2efbfc2f6052233e23d9492ddad10d034846262bd47688'
+            'link:lib/imgui.lib' = '1626700b31e0a80140906052e2bd96c1bb1091ed31f67fe28f781397831abfe5'
+          }
+          if ($actual.project_commit -cne $env:GITHUB_SHA -or $inventory.project_commit -cne $env:GITHUB_SHA) { throw 'Audit belongs to a different project revision' }
+          if ($actual.sdk_inputs.Count -ne $expected.Count) { throw 'SDK input count changed; review required' }
+          $seen = @()
+          foreach ($inputFile in $actual.sdk_inputs) {
+            $key = "$($inputFile.kind):$($inputFile.path)"
+            if ($key -cnotin @($expected.Keys) -or $key -cin $seen -or $inputFile.sha256 -cne $expected[$key]) {
+              throw "Unreviewed SDK input: $key"
+            }
+            $seen += $key
+            $entry = @($inventory.files | Where-Object { $_.path -ieq "modsdk-1.6.0-sdk/$($inputFile.path)" })
+            if ($entry.Count -ne 1 -or $entry[0].sha256 -cne $inputFile.sha256) { throw "SDK inventory discrepancy: $key" }
+          }
+          if ($sdkSource.compared.Count -ne 4 -or $imguiSource.compared.Count -ne 3 -or
+              @($sdkSource.compared + $imguiSource.compared | Where-Object {
+                !$_.match -or $_.sdk_sha256 -cne $_.source_sha256
+              }).Count -ne 0) { throw 'Source correspondence review required' }
+          foreach ($inputFile in $actual.sdk_inputs | Where-Object kind -EQ 'cl') {
+            if ($inputFile.path -ceq 'include/modsdk/modsdk.h') {
+              $match = @($sdkSource.compared | Where-Object sdk_path -CEQ $inputFile.path)
+            } else {
+              $name = [IO.Path]::GetFileName($inputFile.path)
+              $match = @($imguiSource.compared | Where-Object path -CEQ $name)
+            }
+            if ($match.Count -ne 1 -or $match[0].source_sha256 -cne $inputFile.sha256) {
+              throw "Compiled header differs from upstream: $($inputFile.path)"
+            }
+          }
+          Write-Host 'All four tracked SDK inputs match reviewed hashes; compiled headers match pinned upstream sources.'
       - name: Run pinned SDK synthetic adapter tests
         shell: pwsh
         run: |

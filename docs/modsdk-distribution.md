@@ -28,3 +28,16 @@ The development package and its source/access information are not a final GPL di
 ## Exact revision correspondence check
 
 The publisher release identifies commit b997e06821f660d91ff084d827a245d3ff8ff99f and describes imgui.lib as an import library. Commit f06655fd1f4a648238225abfb51b1397621735c3 adds a CI check that fetches the exact Git revision and compares the SHA-256 of the ABI header, two CMake scripts and the license against the files in the pinned SDK ZIP. The audit preserves the resulting hashes even when the comparison fails. A successful result establishes correspondence for those four files only. Generated SDK metadata, ImGui headers and actual compiler/link inputs still require review. Do not lift the binary distribution hold on the strength of this check alone.
+
+## Verified actual inputs (run 49015423031)
+
+[Audit run](https://github.com/larbob1/Lards-Speedometer/actions/runs/49015423031), project commit b0d50ed4d1584399c2372c04156ba979f74d5661, artifact 16634800907. Independently checked ZIP CRCs and SHA-256 59dbb1a9dd713201fa841a9be5580d746414ad2f2aacde7c183f897f7b729e4d. MSBuild tracked the following exact SDK inputs:
+
+| Input | SHA-256 |
+| --- | --- |
+| include/imgui/imconfig.h | d9eebb853e534e39692f96c7521146f77017c9096c6945a5635a0737abefe48e |
+| include/imgui/imgui.h | c4dcee70b1b8cc8eac755a6fad7d537a84ef06e739c1f68a7a92030bd2e0be18 |
+| include/modsdk/modsdk.h | ca73f33404e291937c2efbfc2f6052233e23d9492ddad10d034846262bd47688 |
+| lib/imgui.lib | 1626700b31e0a80140906052e2bd96c1bb1091ed31f67fe28f781397831abfe5 |
+
+All three compiled headers match exact upstream revisions byte for byte. The two ModSDK CMake scripts and both upstream license texts also match. The import library remains pinned by digest, not independently regenerated; inspect its member types and import records next. No claim is made that compiler read logs cover every build-time configuration input or that the audit is a complete security review. The CI now requires this four-input inventory, exact source correspondence and matching SDK inventory hashes; changes require explicit review. No binary distribution authorized yet.
