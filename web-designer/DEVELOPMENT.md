@@ -66,3 +66,7 @@ bash web-designer/rebuild_site.sh /tmp/speedo-qt-install "$QT_HOST_PATH" /tmp/sp
 ```
 
 The second script uses the same production build configuration as CI, checks the Git revision and tracked changes, verifies the compiler identity, records linker commands and checks package checksums. CI now invokes the same script; the optional local archive path and new script integration await verification. This produces the preliminary site, not the final approved distribution. Complete notice staging and verification using the subsequent source-built workflow steps; do not publish preliminary assets. The installed Emscripten compiler and host tools are still external prerequisites.
+
+## Source-only handoff
+
+Successful source-built CI run 49020270507 at 27dd359 validated the shared production recipe, source-built notice reconciliation and both browser interaction suites. Its retained evidence artifact 16636897920 is metadata, not the production site. The source-built workflow now additionally retains a source-only artifact after the complete browser checks: exact project Git archive, the two checksum-verified Qt source archives, dependency revision references and a checksum manifest. This is an input handoff for review, not a complete or durable corresponding-source offer; the Emscripten runtime source and matching host tools still require separate reconciliation. The artifact expires after 14 days and contains no compiled designer. Do not use this artifact as a Pages deployment candidate. This new retention step awaits CI verification.
