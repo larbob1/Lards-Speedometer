@@ -34,3 +34,9 @@ The intended address is https://larbob1.github.io/Lards-Speedometer/. The experi
 ## Interaction CI
 
 A separate instrumented WASM build exercises Qt widget signals and real browser file-selection/download events in Chromium and Firefox. The production build is never compiled with SPEEDO_WEB_TEST. These tests do not replace manual mouse-drag, layout, keyboard and accessibility review. Public distribution remains gated on Qt license/source review.
+
+## Production staging
+
+The package_site.py script creates a branded index.html from the Qt-generated shell, preserves the tested loader, includes only expected assets, excludes the test driver, and records provenance and SHA-256 sums. Browser startup tests run against this staged site. This is not authorization to redistribute the Qt-linked binary. The CI review artifact contains metadata, not executable web assets.
+
+See [DISTRIBUTION.md](DISTRIBUTION.md) for the release review.
