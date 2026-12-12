@@ -9,6 +9,9 @@ from pathlib import Path, PurePosixPath
 
 site, notices, review, emsdk = map(Path, sys.argv[1:5])
 sha = sys.argv[5]
+mode = sys.argv[6] if len(sys.argv) == 7 else "vendor"
+if len(sys.argv) not in (6, 7) or mode not in ("vendor", "source-built"):
+    raise SystemExit("Expected vendor or source-built evidence mode")
 expected = {
     "qtbase": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634",
     "qtsvg": "ce2d9787bf7c6e4d9ab79b33b99ebbcfec7aef00",
@@ -20,11 +23,46 @@ if not re.fullmatch("[a-f0-9]{40}", sha):
     raise SystemExit("Invalid project SHA")
 if f"Source: {sha}" not in (site / "BUILD.txt").read_text():
     raise SystemExit("Candidate source mismatch")
-for module in ("qtbase", "qtsvg"):
-    sbom = json.loads((review / "qt-sbom" / f"{module}-6.12.1.cdx.json").read_text())
-    refs = sbom["metadata"]["component"]["externalReferences"]
-    if not any(x["url"].endswith("@" + expected[module]) for x in refs):
-        raise SystemExit(f"Unexpected Qt source revision: {module}")
+qt_source_hashes = {
+    "qtbase-everywhere-src-6.12.1.tar.xz": "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53",
+    "qtsvg-everywhere-src-6.12.1.tar.xz": "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1",
+}
+if mode == "vendor":
+    for module in ("qtbase", "qtsvg"):
+        sbom = json.loads((review / "qt-sbom" / f"{module}-6.12.1.cdx.json").read_text())
+        refs = sbom["metadata"]["component"]["externalReferences"]
+        if not any(x["url"].endswith("@" + expected[module]) for x in refs):
+            raise SystemExit(f"Unexpected Qt source revision: {module}")
+else:
+    recorded = {}
+    for line in (review / "SOURCE-SHA256SUMS.txt").read_text().splitlines():
+        digest, name = line.split()
+        if name in recorded:
+            raise SystemExit("Duplicate source archive entry")
+        recorded[name] = digest
+    if recorded != qt_source_hashes:
+        raise SystemExit("Unexpected Qt source archive identities")
+    required_flags = {
+        "CMAKE_BUILD_TYPE": "Release",
+        "QT_FEATURE_static": "ON",
+        "QT_FEATURE_thread": "OFF",
+        **{f"QT_FEATURE_system_{name}": "OFF" for name in
+           ("freetype", "harfbuzz", "jpeg", "pcre2", "png", "zlib")},
+    }
+    for module in ("base", "svg"):
+        cache = {}
+        for line in (review / f"{module}-CMakeCache.txt").read_text().splitlines():
+            match = re.fullmatch(r"([^:#=]+):[^=]+=(.*)", line)
+            if match:
+                cache[match[1]] = match[2]
+        if any(cache.get(k) != v for k, v in required_flags.items()):
+            raise SystemExit(f"Unexpected source-built Qt configuration: {module}")
+        for key in ("QT_BUILD_TESTS", "QT_BUILD_EXAMPLES"):
+            if cache.get(key) not in ("OFF", "FALSE"):
+                raise SystemExit(f"Unexpected Qt configuration: {module}/{key}")
+    # Source archive digests, not vendor SBOM Git revisions, identify this build.
+    expected.pop("qtbase")
+    expected.pop("qtsvg")
 if expected["emscripten"] not in (review / "emscripten-version.txt").read_text():
     raise SystemExit("Unexpected Emscripten compiler revision")
 if (review / "emsdk-commit.txt").read_text().strip() != expected["emsdk"]:
@@ -79,10 +117,19 @@ for key in runtime_notices:
 
 for name in ("notice-index.json", "reference-review.json"):
     shutil.copyfile(notices / name, destination / name)
-for module in ("qtbase", "qtsvg"):
-    for suffix in ("cdx.json", "source.spdx", "spdx.json"):
-        name = f"{module}-6.12.1.{suffix}"
-        shutil.copyfile(review / "qt-sbom" / name, destination / name)
+if mode == "vendor":
+    for module in ("qtbase", "qtsvg"):
+        for suffix in ("cdx.json", "source.spdx", "spdx.json"):
+            name = f"{module}-6.12.1.{suffix}"
+            shutil.copyfile(review / "qt-sbom" / name, destination / name)
+else:
+    for name in ("SOURCE-SHA256SUMS.txt", "base-CMakeCache.txt",
+                 "svg-CMakeCache.txt", "linked-archive-sha256.txt"):
+        shutil.copyfile(review / name, destination / name)
+    (destination / "qt-source-archive-hashes.json").write_text(
+        json.dumps(qt_source_hashes, indent=2) + "\n")
+    (destination / "qt-build-origin.txt").write_text(
+        "Source-built Qt 6.12.1; configuration and archive references are evidence, not a complete SBOM.\n")
 for name in ("emscripten-version.txt", "emsdk-commit.txt", "link-command-archives.txt"):
     shutil.copyfile(review / name, destination / name)
 (destination / "source-revisions.json").write_text(json.dumps(expected, indent=2) + "\n")

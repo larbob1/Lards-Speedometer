@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/web-source-rebuild.yml'
       - 'web-designer/rebuild_qt.sh'
+      - 'web-designer/stage_distribution_notices.py'
+      - 'web-designer/collect_qt_notices.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,6 +52,49 @@ jobs:
           fi
           python3 web-designer/package_site.py build-source-wasm source-site/Lards-Speedometer "$GITHUB_SHA"
           (cd source-site/Lards-Speedometer && sha256sum -c SHA256SUMS.txt)
+      - name: Reconcile source-built candidate notices
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          work="$RUNNER_TEMP/qt-rebuild"
+          review="$work/review"
+          prefix="$RUNNER_TEMP/qt-source-install"
+          (cd "$work" && sha256sum -c review/SOURCE-SHA256SUMS.txt)
+          cp "$review/emscripten.txt" "$review/emscripten-version.txt"
+          git -C "$RUNNER_TEMP/emsdk" rev-parse HEAD > "$review/emsdk-commit.txt"
+          cp "$RUNNER_TEMP/emsdk/emscripten-releases-tags.json" "$review/"
+          python3 - "$work/designer-build-commands.txt" "$prefix" "$review" <<'PY'
+          import hashlib, pathlib, re, sys
+          commands, prefix, review = map(pathlib.Path, sys.argv[1:])
+          archives = sorted(set(re.findall(r'[^\s"\x27]+\.a(?=\s|$|"|\x27)', commands.read_text())))
+          expected = {
+              "lib/libQt6Core.a", "lib/libQt6Gui.a", "lib/libQt6OpenGL.a",
+              "lib/libQt6Svg.a", "lib/libQt6Widgets.a",
+              *("lib/libQt6Bundled" + name + ".a" for name in
+                ("Freetype", "Harfbuzz", "Libjpeg", "Libpng", "Pcre2", "ZLIB")),
+              "plugins/iconengines/libqsvgicon.a", "plugins/platforms/libqwasm.a",
+              *("plugins/imageformats/lib" + name + ".a" for name in
+                ("qgif", "qico", "qjpeg", "qsvg")),
+          }
+          found = {}
+          for name in archives:
+              archive = pathlib.Path(name)
+              relative = archive.resolve().relative_to(prefix.resolve()).as_posix()
+              if relative in found or archive.is_symlink() or not archive.is_file():
+                  raise SystemExit("Unexpected archive reference: " + name)
+              with archive.open("rb") as stream:
+                  found[relative] = hashlib.file_digest(stream, "sha256").hexdigest()
+          if set(found) != expected:
+              raise SystemExit(f"Archive inventory differs from reviewed baseline: {set(found) ^ expected}")
+          (review / "link-command-archives.txt").write_text("\n".join(sorted(found)) + "\n")
+          (review / "linked-archive-sha256.txt").write_text(
+              "".join(f"{digest}  {name}\n" for name, digest in sorted(found.items())))
+          PY
+          python3 web-designer/collect_qt_notices.py "$work/notices" "$work/qtbase-everywhere-src-6.12.1.tar.xz" "$work/qtsvg-everywhere-src-6.12.1.tar.xz"
+          python3 web-designer/stage_distribution_notices.py source-site/Lards-Speedometer "$work/notices" "$review" "$RUNNER_TEMP/emsdk" "$GITHUB_SHA" source-built
+          (cd source-site/Lards-Speedometer && sha256sum -c SHA256SUMS.txt)
+          cp source-site/Lards-Speedometer/SHA256SUMS.txt "$review/staged-site-SHA256SUMS.txt"
+          cp -r source-site/Lards-Speedometer/licenses "$review/staged-notices"
       - name: Install browser testing tools
         run: |
           sudo apt-get update && sudo apt-get install -y python3-venv
