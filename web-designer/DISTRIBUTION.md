@@ -81,3 +81,21 @@ Run 48942607955 passed the integrated source and license staging and both browse
 ## Source-built Qt candidate
 
 The vendor kit's SBOM records upstream revisions and the source archives have verified digests. To reduce uncertainty about build configuration and patches, a separate evaluation now builds Qt Base and SVG directly from those checked archives using the pinned Emscripten toolchain, then builds the designer using the new target kit. The checked-in rebuild_qt.sh records configuration and build logs; the workflow rejects explicit references to prebuilt target Qt libraries and smoke-tests the result. Matching host tools are still obtained from the official kit. This is an unvalidated alternative candidate, not a byte-for-byte recreation of the existing vendor binary or authorization to distribute. If the evaluation passes, complete the interaction suite and reconcile the notices and source offer against the new build before choosing the release baseline. Reference: https://doc.qt.io/qt-6.12/wasm.html and https://doc.qt.io/qt-6/configure-options.html .
+
+## Scoped browser dependency security review (2026-12-12)
+
+The pinned browser candidate uses Qt 6.12.1 source archives and Emscripten 5.0.5. Checked the [Qt security advisory index](https://www.qt.io/security-advisories) on 2026-12-12 against the actual reviewed archive references (Qt Core, Gui, Widgets, OpenGL, SVG, platform/image plugins and bundled libraries).
+
+| Advisory | Assessment for the pinned candidate |
+| --- | --- |
+| CVE-2026-131915 (QXmlStreamReader) | Publisher identifies 6.12.1 as fixed. |
+| CVE-2026-95611 (SVG filter) | Publisher identifies 6.12.1 as fixed. |
+| CVE-2026-105924 (CBOR conversion) | Publisher identifies 6.12.1 as fixed. |
+| CVE-2026-107157 (CBOR parsing) | Publisher identifies 6.12.0 as fixed; candidate is newer. |
+| CVE-2026-8168 (SVG parser/renderer) | Publisher identifies 6.12.0 as fixed; candidate is newer. |
+| CVE-2026-118968 (WAV decoding) | Publisher identifies 6.12.1 as fixed; Qt Multimedia is not in the reviewed archive references. |
+| CVE-2026-116337 (HTTP response handling) | Publisher identifies 6.12.1 as fixed. Qt Network is not in the reviewed archive references. |
+
+The [Qt 6.12.1 release announcement](https://www.qt.io/blog/qt-6.12.1-released) confirms this is a maintenance release. The designer directly accepts bounded plain-text speedometer files, not arbitrary SVG, XML, audio or CBOR input. This narrows the direct input surface, not the entire runtime's attack surface. The archive review is not a full vulnerability scan: transitive bundled libraries, Emscripten runtime components and the actual user's browser still need consideration. Do not use this screening as an unconditional security clearance.
+
+Source-built notice reconciliation completed successfully in run [49014589964](https://github.com/larbob1/Lards-Speedometer/actions/runs/49014589964) at the time of inspection; its interaction step was still running. The new source-built workflow at 00b409c includes production site verification and the Firefox correction; that full candidate run must pass before promotion. No public artifact is authorized by this review.
