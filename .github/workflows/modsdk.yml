@@ -58,14 +58,34 @@ jobs:
           } | Sort-Object path)
           if ($inventory.Count -eq 0) { throw 'Empty SDK inventory' }
           $notices = @($inventory | Where-Object {
-            $_.path -match '(?i)(^|/)(license[^/]*|copying[^/]*|notice[^/]*|copyright[^/]*|third.party[^/]*)($|/)'
+            $_.path -match '(?i)(^|/)([^/]*(license|copying|notice|copyright|third[._ -]party)[^/]*)($|/)'
           })
+          # Preserve only the four notice files observed in the verified SDK;
+          # do not include SDK headers, libraries, or other archive contents.
+          $requiredNotices = @(
+            'modsdk-1.6.0-sdk/LICENSE',
+            'modsdk-1.6.0-sdk/THIRD_PARTY.md',
+            'modsdk-1.6.0-sdk/ragetools-LICENSE.txt',
+            'modsdk-1.6.0-sdk/include/imgui/LICENSE.txt'
+          )
+          foreach ($relative in $requiredNotices) {
+            $entry = @($notices | Where-Object { $_.path -ceq $relative })
+            if ($entry.Count -ne 1) { throw "Missing or ambiguous SDK notice: $relative" }
+            $source = Join-Path $sdk $relative
+            $destination = Join-Path 'audit/sdk-notices' $relative
+            New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
+            Copy-Item -LiteralPath $source -Destination $destination
+            if ((Get-FileHash $destination -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry[0].sha256) {
+              throw "SDK notice copy hash mismatch: $relative"
+            }
+          }
           $evidence = [ordered]@{
             project_commit = $env:GITHUB_SHA
             sdk_version = '1.6.0-beta.1'
             sdk_archive_sha256 = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
             files = $inventory
             notice_candidates = $notices
+            retained_notices = $requiredNotices
           }
           $evidence | ConvertTo-Json -Depth 6 | Set-Content audit/sdk-distribution-inventory.json -Encoding utf8
           Write-Host "Inventoried $($inventory.Count) SDK files and $($notices.Count) notice candidates; review remains required."
