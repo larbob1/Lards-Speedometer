@@ -1,5 +1,6 @@
 #include "lards_speedo/selector_overlay.hpp"
 #include <iostream>
+#include <limits>
 using namespace lards_speedo;
 namespace fs=std::filesystem;
 struct Recorder {
@@ -49,7 +50,18 @@ int main(){
     check(r.rects==2&&r.texts==10&&r.highlights==1&&r.geometry_ok&&r.full_name,"bounded renderer and full name");
     Recorder tiny;tiny.width=100;tiny.height=80;render_selector(snapshot,tiny.width,tiny.height,tiny);
     check(tiny.geometry_ok&&tiny.texts==10,"small viewport fits");
-    Recorder invalid;render_selector(snapshot,0,1080,invalid);check(invalid.texts==0,"invalid viewport ignored");
+    const float nan=std::numeric_limits<float>::quiet_NaN();
+    const float inf=std::numeric_limits<float>::infinity();
+    check(usable_modal_viewport(80,80)&&usable_modal_viewport(1920,1080),
+        "minimum usable and normal viewports permit modal interaction");
+    for(const auto& dims:std::array<std::array<float,2>,8>{{
+        {{0,1080}},{{1920,0}},{{79,80}},{{80,79}},{{-1,80}},
+        {{nan,1080}},{{1920,nan}},{{1920,inf}}
+    }}){
+        check(!usable_modal_viewport(dims[0],dims[1]),"invalid display must refuse modal capture");
+        Recorder invalid;render_selector(snapshot,dims[0],dims[1],invalid);
+        check(invalid.texts==0&&invalid.rects==0,"invalid viewport emits no selector draws");
+    }
     event(ControlKey::escape);event(ControlKey::f4);event(ControlKey::left);
     mailbox.publish(make_ui_snapshot(c,p));
     check(mailbox.try_read(snapshot)&&!snapshot.selector_open&&snapshot.moving&&snapshot.x_percent==94,"movement snapshot updated");

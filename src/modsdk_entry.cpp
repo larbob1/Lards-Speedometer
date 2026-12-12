@@ -76,7 +76,9 @@ void on_draw(void* user){
             return;
         }
         const auto& io=ImGui::GetIO();
-        if(io.AppFocusLost){
+        // A minimized or invalid display can make modal controls invisible.
+        // Release host input and close modal state just as on focus loss.
+        if(io.AppFocusLost||!usable_modal_viewport(io.DisplaySize.x,io.DisplaySize.y)){
             s.input_allowed.store(false,std::memory_order_release);
             s.await_closed_ui=true;
             s.capture(false);
