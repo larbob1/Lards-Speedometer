@@ -93,3 +93,9 @@ Commit 1be095d02daedef41b95019e09f04c365076f372 broadens the notice selector and
 ### Exact SDK notice review and candidate packaging
 
 Run 49013680740 passed. Independent inspection of audit artifact 16633472368 verified the ZIP digest and CRCs and all four exact notice digests against the pinned inventory. The actual texts and remaining corresponding-source gates are documented in [ModSDK distribution evidence](modsdk-distribution.md). Commit a29d4bdee093711743c0a0b184a0e9d9dbd1e976 stages the four SDK notices and source-access document in the experimental ZIP and verifies their archive round-trip hashes. Binary distribution remains held. No new readiness milestone is complete: 33/56 (59%).
+
+### Runtime persistence and Qt source-build verification
+
+Commit 9df12bd29fd8d585f436a397108f1a3017fd5aaa adds control-thread retries for failed explicit configuration saves (two-second delay, maximum three attempts, no retries during unfinished position editing). Windows/Linux core jobs and the pinned SDK build passed; the change does not diagnose the reported real-game failure. Synthetic benchmark run 49014158742 reports median CPU draw-command costs of 9.2 ns/frame hidden, 30.8 Minimal, 41.3 Digital Sport, 105.2 Classic Analog, 46.9 Vice Neon and 211.3 for a 32-layer custom layout. These do not measure host rendering, GPU time or actual FPS.
+
+Source rebuild run 49013084375 completed Qt Base/SVG compilation and installation, designer linking against rebuilt Qt and Chromium/Firefox startup checks successfully. Commit b63cd6a5cea571522aac23e1f986690724bbf53d adds the existing full browser interaction suite on a separate source-built instrumented target and strengthens rejection of vendor target-library/plugin references. Only build/test evidence is retained. Source-built manual production acceptance, exact notice reconciliation and public distribution remain gated. No additional full rubric milestone is complete yet: 33/56 (59%).
