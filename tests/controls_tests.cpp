@@ -23,10 +23,10 @@ int main(){
     check(!key(ControlKey::left).changed,"arrows disabled after save");
     check(!key(ControlKey::f4).save&&c.moving(),"third F4 starts a new move");
     check(!key(ControlKey::f4).save&&!c.moving(),"unchanged position needs no save");
-    key(ControlKey::f11);
+    check(key(ControlKey::f11).changed,"opening selector reports change");
     check(c.selector_open()&&c.choices().size()==5&&c.highlighted()==2,"opens on current theme");
     check(c.choices()[4].label=="NeonSport.speedo","exact custom filename");
-    key(ControlKey::down);key(ControlKey::down);
+    check(key(ControlKey::down).changed&&key(ControlKey::down).changed,"navigation reports change");
     check(c.highlighted()==4&&p.custom_filename.empty(),"arrows highlight without changing");
     check(key(ControlKey::enter).save&&!c.selector_open()&&p.custom_filename=="NeonSport.speedo","confirm community");
     const Bridge::Time now{};bridge.tick(now,[]{return Telemetry{20,true,true};});
@@ -34,12 +34,12 @@ int main(){
     key(ControlKey::f11);
     check(c.highlighted()==4,"reopen current custom");
     key(ControlKey::down);check(c.highlighted()==0,"wrap selection");
-    key(ControlKey::escape);check(!c.selector_open()&&p.custom_filename=="NeonSport.speedo","cancel");
+    check(key(ControlKey::escape).changed,"Escape reports selector close");check(!c.selector_open()&&p.custom_filename=="NeonSport.speedo","cancel");
     key(ControlKey::f11);key(ControlKey::down);
     check(key(ControlKey::enter).save&&p.custom_filename.empty()&&p.display.theme==Theme::digital_sport,"switch builtin");
     key(ControlKey::f11);key(ControlKey::f4);
     check(!c.moving(),"selector takes precedence");
-    key(ControlKey::f11);check(!c.selector_open(),"F11 closes");
+    check(key(ControlKey::f11).changed&&!c.selector_open(),"F11 reports selector close");
     key(ControlKey::f4);key(ControlKey::right);
     check(key(ControlKey::f11).save&&c.selector_open()&&!c.moving(),"opening selector finishes movement");
     key(ControlKey::f11);key(ControlKey::f4);key(ControlKey::right);
@@ -51,6 +51,7 @@ int main(){
     key(ControlKey::f11);key(ControlKey::up);
     fs::remove(root/"NeonSport.speedo");catalog.refresh(root);
     check(!key(ControlKey::enter).save&&c.selector_open()&&p.custom_filename.empty(),"removed theme rejected");
-    key(ControlKey::focus_lost);check(!c.selector_open(),"focus loss closes list");
+    check(key(ControlKey::focus_lost).changed&&!c.selector_open(),"focus loss reports selector close");
+    check(!key(ControlKey::focus_lost).changed,"already closed reset is unchanged");
     return failures?1:0;
 }

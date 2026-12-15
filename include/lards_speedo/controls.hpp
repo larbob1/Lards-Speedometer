@@ -25,20 +25,28 @@ public:
     // F11 event, and persist on a returned save request, outside the render path.
     ControlResult handle(ControlKey key,Preferences& p,Bridge& bridge,const ThemeCatalog& catalog){
         if(key==ControlKey::focus_lost){
-            open_=false;return stop_moving();
+            const bool was_open=open_;
+            open_=false;
+            auto result=stop_moving();
+            result.changed|=was_open;
+            return result;
         }
         if(key==ControlKey::f11){
             // Opening can allocate. Complete it before ending movement so
             // a failed allocation cannot discard an outstanding save intent.
             if(open_)open_=false;
             else open_selector(p,catalog);
-            return stop_moving();
+            auto result=stop_moving();
+            result.changed=true; // opening or closing is itself a UI change
+            return result;
         }
         if(open_){
-            if(key==ControlKey::escape){open_=false;return {};}
+            if(key==ControlKey::escape){open_=false;return {false,true};}
             if(key==ControlKey::up||key==ControlKey::down){
                 const auto n=choices_.size();
+                const auto previous=highlighted_;
                 highlighted_=(highlighted_+(key==ControlKey::up?n-1:1))%n;
+                return {false,highlighted_!=previous};
             }else if(key==ControlKey::enter){
                 const auto& choice=choices_[highlighted_];
                 const bool ok=choice.filename.empty()?

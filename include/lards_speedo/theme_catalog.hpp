@@ -2,6 +2,8 @@
 #include "theme_io.hpp"
 #include "theme_filename.hpp"
 #include <filesystem>
+#include <algorithm>
+#include <string_view>
 #include <fstream>
 #include <vector>
 #include <string>
@@ -12,6 +14,12 @@ namespace lards_speedo {
 inline std::string folded_theme_name(std::string name){
     for(auto& c:name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
     return name;
+}
+// Allocation-free comparison of portable ASCII filenames.
+inline bool theme_name_less(std::string_view a,std::string_view b) noexcept {
+    const auto lower=[](char c){return c>='A'&&c<='Z'?char(c-'A'+'a'):c;};
+    return std::lexicographical_compare(a.begin(),a.end(),b.begin(),b.end(),
+        [&](char x,char y){return lower(x)<lower(y);});
 }
 struct CatalogEntry {std::string filename;CustomTheme theme;};
 enum class CatalogStatus {ok, missing, unsafe_root, io_error, budget_exceeded, name_conflict};
@@ -40,6 +48,7 @@ public:
         if(ec)return CatalogStatus::io_error;
         if(!fs::is_directory(status)||fs::is_symlink(status))return CatalogStatus::unsafe_root;
         std::vector<CatalogEntry> next;
+        std::vector<std::string> names; // bounded by max_scan, including malformed files
         fs::directory_iterator it(root,ec),end;
         if(ec)return CatalogStatus::io_error;
         std::size_t scanned=0,rejected=0;
@@ -52,6 +61,7 @@ public:
                 const auto utf8=path.filename().u8string();
                 const std::string filename(utf8.begin(),utf8.end());
                 if(valid_theme_filename(filename)){
+                    names.push_back(filename);
                     std::ifstream file(path,std::ios::binary);
                     CustomTheme theme;
                     if(file&&import_theme(file,theme)){
@@ -63,21 +73,28 @@ public:
             it.increment(ec);
             if(ec)return CatalogStatus::io_error;
         }
-        // Reject case-insensitive collisions consistently on Windows and Linux.
-        std::sort(next.begin(),next.end(),[](const auto& a,const auto& b){
-            return folded_theme_name(a.filename)<folded_theme_name(b.filename);
+        // Detect collisions even if one of the competing files is malformed.
+        // Otherwise copying the folder to a case-insensitive filesystem could
+        // silently replace the accepted theme with the rejected one.
+        std::sort(names.begin(),names.end(),[](const auto& a,const auto& b){
+            if(theme_name_less(a,b))return true;
+            if(theme_name_less(b,a))return false;
+            return a<b; // deterministic spelling order within a collision
         });
-        std::vector<CatalogEntry> unique;
         std::vector<std::string> conflicts;
-        for(std::size_t i=0;i<next.size();){
+        for(std::size_t i=0;i<names.size();){
             std::size_t j=i+1;
-            const auto key=folded_theme_name(next[i].filename);
-            while(j<next.size()&&folded_theme_name(next[j].filename)==key)++j;
-            if(j==i+1)unique.push_back(std::move(next[i]));
-            else for(auto k=i;k<j;++k)conflicts.push_back(next[k].filename);
+            while(j<names.size()&&!theme_name_less(names[i],names[j]))++j;
+            if(j-i>1)for(auto k=i;k<j;++k)conflicts.push_back(std::move(names[k]));
             i=j;
         }
-        entries_.swap(unique);conflicts_.swap(conflicts);rejected_=rejected;
+        next.erase(std::remove_if(next.begin(),next.end(),[&](const auto& entry){
+            return std::binary_search(conflicts.begin(),conflicts.end(),entry.filename,theme_name_less);
+        }),next.end());
+        std::sort(next.begin(),next.end(),[](const auto& a,const auto& b){
+            return theme_name_less(a.filename,b.filename);
+        });
+        entries_.swap(next);conflicts_.swap(conflicts);rejected_=rejected;
         return conflicts_.empty()?CatalogStatus::ok:CatalogStatus::name_conflict;
     }
 private:

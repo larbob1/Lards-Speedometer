@@ -47,6 +47,12 @@ int main(){
         const std::string_view warning(ui.conflict.data());
         check(warning.find("Community.speedo")!=warning.npos&&warning.find("community.speedo")!=warning.npos,
             "selector displays conflicting names");
+        check(write(themes/"community.speedo","version 2"),"malformed case variant");
+        check(catalog.refresh(themes)==CatalogStatus::name_conflict&&catalog.entries().empty(),
+            "malformed alias still blocks conflicting valid filename");
+        check(catalog.rejected_count()==3&&catalog.conflicts().size()==2,"both diagnostics retained");
+        check(catalog.conflicts()[0]=="Community.speedo"&&catalog.conflicts()[1]=="community.speedo",
+            "stable conflict ordering");
     }
     fs::remove(themes/"community.speedo");
     check(write(themes/"Community.speedo",valid),"restore fixture");
