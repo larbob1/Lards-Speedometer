@@ -3,6 +3,7 @@
 #include "lards_speedo/modsdk_compat.hpp"
 #include "lards_speedo/imgui_sink.hpp"
 #include "lards_speedo/input_queue.hpp"
+#include "lards_speedo/callback_recovery.hpp"
 #include <atomic>
 #include <memory>
 #include <cstring>
@@ -20,6 +21,7 @@ struct State {
     Runtime runtime;
     ModSdkSpeed speed;
     InputQueue input;
+    CallbackRecovery tick_recovery; // script thread only
     std::atomic<bool> ready{false};
     std::atomic<std::int64_t> heartbeat{-1};
     bool captured=false; // presentation thread only
@@ -44,11 +46,13 @@ void on_key(void* user,std::uint32_t vk,std::uint32_t modifiers){
 }
 void on_tick(void* user){
     auto& s=*static_cast<State*>(user);
-    if(!s.ready.load(std::memory_order_acquire))return;
+    if(!s.ready.load(std::memory_order_acquire)||!s.tick_recovery.can_attempt(Clock::now()))return;
     try{
         s.input.drain([&](ControlKey k){
             const auto r=s.runtime.key(k);
             if(r.save_attempted&&!r.saved)s.log(MODSDK_LOG_WARN,"Speedometer configuration could not be saved");
+            if(r.refresh&&*r.refresh!=CatalogStatus::ok&&*r.refresh!=CatalogStatus::missing)
+                s.log(MODSDK_LOG_WARN,"Speedometer theme refresh reported a problem; inspect the themes directory");
         });
         const auto now=Clock::now();
         if(const auto retry=s.runtime.retry_save(now);retry){
@@ -59,13 +63,26 @@ void on_tick(void* user){
         s.heartbeat.store(milliseconds(),std::memory_order_release);
     }catch(...){
         s.heartbeat.store(-1,std::memory_order_release);
-        s.ready.store(false,std::memory_order_release);
-        s.log(MODSDK_LOG_ERROR,"Speedometer tick failed; disabled until restart");
+        s.input_allowed.store(false,std::memory_order_release);
+        s.enqueue(ControlKey::focus_lost);
+        if(s.tick_recovery.failed(Clock::now())){
+            s.log(MODSDK_LOG_WARN,"Speedometer tick failed; attempting bounded recovery");
+        }else{
+            s.ready.store(false,std::memory_order_release);
+            s.log(MODSDK_LOG_ERROR,"Speedometer tick recovery exhausted; disabled until restart");
+        }
     }
 }
 void on_draw(void* user){
     auto& s=*static_cast<State*>(user);
     try{
+        // A host may invoke callbacks during registration. Do not touch
+        // runtime or queue state before activation, or after permanent disable.
+        if(!s.ready.load(std::memory_order_acquire)){
+            s.input_allowed.store(false,std::memory_order_release);
+            s.capture(false);
+            return;
+        }
         const auto beat=s.heartbeat.load(std::memory_order_acquire);
         const auto now=milliseconds();
         if(!s.ready.load(std::memory_order_acquire)||beat<0||now-beat>500||!ImGui::GetCurrentContext()){
@@ -117,11 +134,11 @@ void on_draw(void* user){
         // Use the host's captured ImGui input only while this mod's UI is open.
         // Do not claim arrow keys globally or poll the OS.
         if(modal){
-            const auto key=[&](ImGuiKey imgui,ControlKey control){
-                if(ImGui::IsKeyPressed(imgui,false))s.enqueue(control);
+            const auto key=[&](ImGuiKey imgui,ControlKey control,bool repeat=false){
+                if(ImGui::IsKeyPressed(imgui,repeat))s.enqueue(control);
             };
-            key(ImGuiKey_UpArrow,ControlKey::up);key(ImGuiKey_DownArrow,ControlKey::down);
-            key(ImGuiKey_LeftArrow,ControlKey::left);key(ImGuiKey_RightArrow,ControlKey::right);
+            key(ImGuiKey_UpArrow,ControlKey::up,true);key(ImGuiKey_DownArrow,ControlKey::down,true);
+            key(ImGuiKey_LeftArrow,ControlKey::left,true);key(ImGuiKey_RightArrow,ControlKey::right,true);
             key(ImGuiKey_Escape,ControlKey::escape); // emergency exit from either modal
             if(frame.ui.selector_open)key(ImGuiKey_Enter,ControlKey::enter);
         }
@@ -167,14 +184,24 @@ MODSDK_EXPORT int modsdk_mod_load(const modsdk_api* api,modsdk_mod* self){
         if(!root||!*root)return reject("Speedometer load refused: mod directory unavailable");
         // Do not replace callback-owned state on an unexpected second load.
         if(state)return reject("Speedometer load refused: adapter state already exists");
-        state=std::make_unique<State>(api,self,root);
-        auto& s=*state;
+        // Until registration is attempted, no callback can own the candidate.
+        // A pre-registration failure destroys it and permits another load.
+        auto candidate=std::make_unique<State>(api,self,root);
+        auto& s=*candidate;
         if(!s.speed.initialize(api,self)){s.log(MODSDK_LOG_ERROR,"Native signatures unavailable");return 1;}
         const auto start=s.runtime.initialize();
         if(start.selection==SelectionResult::invalid)
             return reject("Speedometer load refused: initial theme selection invalid");
         if(start.config!=ConfigResult::ok&&start.config!=ConfigResult::missing)
             s.log(MODSDK_LOG_WARN,"Invalid configuration; using defaults");
+        if(start.catalog!=CatalogStatus::ok&&start.catalog!=CatalogStatus::missing)
+            s.log(MODSDK_LOG_WARN,"Speedometer startup theme catalog reported a problem");
+        if(start.selection==SelectionResult::builtin_fallback)
+            s.log(MODSDK_LOG_WARN,"Speedometer custom theme unavailable; using built-in fallback");
+        // Once any registration is attempted, keep the callback context alive
+        // and inactive on failure. The pinned ABI has no proven failed-load
+        // rollback contract; do not free a context the host might still hold.
+        state=std::move(candidate);
         if(api->key_claim(self,0x73,0,on_key,&s)!=MODSDK_OK)
             return reject("Speedometer registration refused: F4 key");
         if(api->key_claim(self,0x7a,0,on_key,&s)!=MODSDK_OK)

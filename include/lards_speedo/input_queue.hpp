@@ -1,6 +1,8 @@
 #pragma once
 #include "controls.hpp"
 #include <atomic>
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <mutex>
 

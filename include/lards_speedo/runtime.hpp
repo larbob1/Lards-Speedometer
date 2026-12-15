@@ -42,13 +42,18 @@ public:
         const auto action=controls_.handle(key,preferences_,bridge_,catalog_);
         result.changed=action.changed||was_open!=controls_.selector_open()||
             old_highlight!=controls_.highlighted();
-        if(result.changed)
-            mailbox_.publish(make_ui_snapshot(controls_,preferences_,&catalog_));
-        // Persist when movement mode ends, not on every arrow.
+        // Record the save intent before publication: a failed mailbox lock
+        // must not discard a completed position/theme change.
         if(action.save){
             pending_save_=true;
             retry_count_=0;
             retry_due_.reset();
+        }
+        // A recovery reset must publish a closed snapshot even when the
+        // control model was already closed before a previous exception.
+        if(result.changed||key==ControlKey::focus_lost)
+            mailbox_.publish(make_ui_snapshot(controls_,preferences_,&catalog_));
+        if(action.save){
             result.save_attempted=true;
             result.saved=flush();
         }

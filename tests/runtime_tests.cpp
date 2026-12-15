@@ -1,4 +1,5 @@
 #include "lards_speedo/runtime.hpp"
+#include "lards_speedo/callback_recovery.hpp"
 #include <iostream>
 using namespace lards_speedo;
 namespace fs=std::filesystem;
@@ -98,5 +99,18 @@ int main(){
     check(retry.has_value()&&*retry,"automatic retry recovers");
     check(load_runtime_preferences(root,saved)==ConfigResult::ok&&saved.x_percent==95,"automatic retry persisted position");
     check(!missing.retry_save(now+26s),"no further retries after success");
+    // A repeated reset still publishes the closed model for the renderer.
+    missing.key(ControlKey::focus_lost);
+    check(!missing.frame(now,1920,1080).ui.moving,"repeated reset remains closed");
+    CallbackRecovery recovery;
+    check(recovery.can_attempt(now),"first callback allowed");
+    for(int n=0;n<3;++n){
+        const auto t=now+std::chrono::seconds(n);
+        check(recovery.failed(t),"bounded recovery allowed");
+        check(!recovery.can_attempt(t+249ms),"recovery backoff");
+        check(recovery.can_attempt(t+250ms),"recovery due");
+    }
+    check(!recovery.failed(now+3s),"fourth failure disables recovery");
+    check(!recovery.can_attempt(now+1h),"exhausted recovery remains disabled");
     return failures?1:0;
 }

@@ -28,10 +28,11 @@ public:
             open_=false;return stop_moving();
         }
         if(key==ControlKey::f11){
-            auto result=stop_moving();
+            // Opening can allocate. Complete it before ending movement so
+            // a failed allocation cannot discard an outstanding save intent.
             if(open_)open_=false;
             else open_selector(p,catalog);
-            return result;
+            return stop_moving();
         }
         if(open_){
             if(key==ControlKey::escape){open_=false;return {};}
@@ -71,11 +72,13 @@ private:
         const bool save=moved_, changed=moving_;moving_=false;moved_=false;return {save,changed};
     }
     void open_selector(const Preferences& p,const ThemeCatalog& catalog){
-        choices_.clear();
+        std::vector<ThemeChoice> next;
+        next.reserve(4+catalog.entries().size());
         constexpr std::array<Theme,4> builtins={Theme::digital_sport,Theme::classic_analog,Theme::minimal,Theme::vice_neon};
-        for(auto t:builtins)choices_.push_back({std::string(theme_name(t)),t,{}});
+        for(auto t:builtins)next.push_back({std::string(theme_name(t)),t,{}});
         for(const auto& entry:catalog.entries())
-            choices_.push_back({entry.filename,Theme::minimal,entry.filename});
+            next.push_back({entry.filename,Theme::minimal,entry.filename});
+        choices_.swap(next);
         highlighted_=0;
         for(std::size_t i=0;i<choices_.size();++i){
             const auto& c=choices_[i];
