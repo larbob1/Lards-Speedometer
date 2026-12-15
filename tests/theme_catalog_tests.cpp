@@ -72,5 +72,17 @@ int main(){
     check(std::string_view(bridge.frame(t).commands[1].label.data())=="COMMUNITY","active theme owned independently");
     bridge.clear_custom_theme();
     check(bridge.frame(t).count==2&&std::string_view(bridge.frame(t).commands[1].label.data())=="MPH","built-in restored");
+    // Unrelated files are skipped before metadata lookup, but must still
+    // count toward the scan budget. A failed scan retains the old snapshot.
+    check(write(themes/"Community.speedo",valid),"restore known catalog entry");
+    check(catalog.refresh(themes)==CatalogStatus::ok&&catalog.entries().size()==1,"baseline for budget");
+    const auto crowded=root/"crowded";
+    fs::create_directory(crowded);
+    for(std::size_t i=0;i<=ThemeCatalog::max_scan;++i){
+        std::ofstream file(crowded/(std::to_string(i)+".txt"));
+        if(!file)return 2;
+    }
+    check(catalog.refresh(crowded)==CatalogStatus::budget_exceeded&&catalog.find("Community.speedo"),
+        "ignored filenames still count against directory budget");
     return failures?1:0;
 }

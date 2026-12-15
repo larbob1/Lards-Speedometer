@@ -103,6 +103,18 @@ int main(){
     // A repeated reset still publishes the closed model for the renderer.
     missing.key(ControlKey::focus_lost);
     check(!missing.frame(now,1920,1080).ui.moving,"repeated reset remains closed");
+    // A tick that drains multiple selector toggles reuses its first scan;
+    // the next tick is allowed to discover newly installed files.
+    Runtime batched(root);
+    batched.initialize();
+    check(batched.key(ControlKey::f11).refresh==CatalogStatus::ok,"first opening scans");
+    {std::ofstream f(root/"themes"/"New.speedo");f<<"version 1\nspeed 100 50 40 ffffffff\n";}
+    check(!batched.key(ControlKey::f11,false).refresh,"close does not scan");
+    check(!batched.key(ControlKey::f11,false).refresh&&batched.frame(now,1920,1080).ui.total==4,
+        "reopen within batch uses prior snapshot");
+    batched.key(ControlKey::f11,false);
+    check(batched.key(ControlKey::f11).refresh==CatalogStatus::ok&&batched.frame(now,1920,1080).ui.total==5,
+        "next batch discovers new theme");
     CallbackRecovery recovery;
     check(recovery.can_attempt(now),"first callback allowed");
     for(int n=0;n<3;++n){

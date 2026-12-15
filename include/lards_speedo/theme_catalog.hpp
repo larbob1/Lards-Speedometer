@@ -54,20 +54,24 @@ public:
         std::size_t scanned=0,rejected=0;
         while(it!=end){
             if(++scanned>max_scan)return CatalogStatus::budget_exceeded;
-            const auto path=it->path();
-            const auto st=it->symlink_status(ec);
-            if(ec)return CatalogStatus::io_error;
-            if(fs::is_regular_file(st)&&!fs::is_symlink(st)){
+            const auto& path=it->path();
+            // Reject unrelated names before asking the filesystem for their
+            // metadata. Every directory entry still counts toward max_scan.
+            if(path.extension()==".speedo"){
                 const auto utf8=path.filename().u8string();
                 const std::string filename(utf8.begin(),utf8.end());
                 if(valid_theme_filename(filename)){
-                    names.push_back(filename);
-                    std::ifstream file(path,std::ios::binary);
-                    CustomTheme theme;
-                    if(file&&import_theme(file,theme)){
-                        if(next.size()>=max_entries)return CatalogStatus::budget_exceeded;
-                        next.push_back({filename,theme});
-                    }else ++rejected;
+                    const auto st=it->symlink_status(ec);
+                    if(ec)return CatalogStatus::io_error;
+                    if(fs::is_regular_file(st)&&!fs::is_symlink(st)){
+                        names.push_back(filename);
+                        std::ifstream file(path,std::ios::binary);
+                        CustomTheme theme;
+                        if(file&&import_theme(file,theme)){
+                            if(next.size()>=max_entries)return CatalogStatus::budget_exceeded;
+                            next.push_back({filename,theme});
+                        }else ++rejected;
+                    }
                 }
             }
             it.increment(ec);

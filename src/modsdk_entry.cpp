@@ -50,8 +50,12 @@ void on_tick(void* user){
     auto& s=*static_cast<State*>(user);
     if(!s.ready.load(std::memory_order_acquire)||!s.tick_recovery.can_attempt(Clock::now()))return;
     try{
+        // A queued burst of F11 toggles must not multiply directory I/O.
+        // Preserve key order while reusing the first scan for this tick.
+        bool catalog_scanned=false;
         s.input.drain([&](ControlKey k){
-            const auto r=s.runtime.key(k);
+            const auto r=s.runtime.key(k,!catalog_scanned);
+            if(r.refresh)catalog_scanned=true;
             if(r.save_attempted&&!r.saved)s.log(MODSDK_LOG_WARN,"Speedometer configuration could not be saved");
             if(r.refresh&&*r.refresh!=CatalogStatus::ok&&*r.refresh!=CatalogStatus::missing)
                 s.log(MODSDK_LOG_WARN,"Speedometer theme refresh reported a problem; inspect the themes directory");

@@ -35,11 +35,13 @@ public:
         mailbox_.publish(make_ui_snapshot(controls_,preferences_,&catalog_));
         return {config,catalog,selection,catalog_.rejected_count()};
     }
-    KeyResult key(ControlKey key){
+    // The adapter may reuse the current catalog for additional opens in
+    // the same input batch. A normal opening still refreshes from disk.
+    KeyResult key(ControlKey key,bool allow_catalog_refresh=true){
         KeyResult result;
         const bool was_open=controls_.selector_open();
         const auto old_highlight=controls_.highlighted();
-        if(key==ControlKey::f11&&!was_open){
+        if(key==ControlKey::f11&&!was_open&&allow_catalog_refresh){
             result.refresh=catalog_.refresh(root_/"themes");
             result.rejected_themes=catalog_.rejected_count();
         }
