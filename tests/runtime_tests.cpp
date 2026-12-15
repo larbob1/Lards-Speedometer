@@ -76,6 +76,7 @@ int main(){
     fs::remove(root/"speedo.conf");
     missing.key(ControlKey::f4);missing.key(ControlKey::left);
     check(!missing.retry_save(now+4s)&&!fs::exists(root/"speedo.conf"),"no retry during unfinished edit");
+    check(!missing.flush()&&!fs::exists(root/"speedo.conf"),"explicit flush cannot persist unfinished edit");
     missing.key(ControlKey::f4);
     check(load_runtime_preferences(root,saved)==ConfigResult::ok&&saved.x_percent==93,"new explicit save persists latest edit");
     check(!missing.retry_save(now+6s),"successful save clears retry");

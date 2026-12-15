@@ -67,6 +67,8 @@ public:
     // orderly shutdown, after a focus_lost event finishes position editing.
     bool flush(){
         if(!pending_save_)return true;
+        // A prior failed save must not persist a new, unfinished edit.
+        if(controls_.moving())return false;
         if(!save_runtime_preferences(root_,preferences_))return false;
         pending_save_=false;return true;
     }

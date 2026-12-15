@@ -1,0 +1,21 @@
+# Local CMake build trees and generated compiler output
+/build/
+/build-*/
+/cmake-build-*/
+/CMakeUserPresets.json
+/CMakeCache.txt
+/CMakeFiles/
+/Testing/
+*.obj
+*.o
+*.pdb
+*.ilk
+
+# Local Python bytecode and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local editor and OS files
+.DS_Store
+Thumbs.db

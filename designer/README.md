@@ -10,15 +10,15 @@ Create and edit custom speedometers without launching GTA VI. The designer is op
 - Undo, redo, reset, import and export `.speedo` files.
 
 ## Install
-Download an experimental designer artifact from [the verified Windows/Linux packaging run](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48847664951) and extract it. CI artifacts expire after 14 days; newer builds are listed in [GitHub Actions](https://github.com/larbob1/Lards-Speedometer-/actions).
+The [historical Windows/Linux packaging run](https://github.com/larbob1/Lards-Speedometer/actions/runs/48847664951) records experimental build evidence, not a guaranteed active download. CI artifacts expire and may require GitHub sign-in. New binary distribution is on hold; build from source using the instructions below. [GitHub Actions](https://github.com/larbob1/Lards-Speedometer/actions) lists validation runs.
 
 - Linux: install your distribution's Qt 6 Widgets runtime, then launch `speedo_designer` (built on Ubuntu 24.04 x86_64).
 - Windows: the executable-only package requires a separately installed Qt 6.8.3 MSVC 2022 x64 kit and compatible VC++ x64 runtime. From the Qt kit's command prompt, run `windeployqt --release --no-translations --no-compiler-runtime speedo_designer.exe` in the extracted folder, then launch the EXE. The executable-only package passed CI; no bundled Qt runtime is provided.
 
-To build from source, install Qt 6 Widgets, CMake 3.20+ and a C++ compiler, then run from the repository root:
+To build from source, install Qt 6 Widgets, CMake 3.20+ and a compiler supporting the installed Qt version. The shared mod core requires C++17; Linux designer CI currently selects C++23 for its system Qt build. Run from the repository root:
 
 ```sh
-cmake -S . -B build -DSPEEDO_BUILD_DESIGNER=ON
+cmake -S . -B build -DSPEEDO_BUILD_DESIGNER=ON -DCMAKE_CXX_STANDARD=23
 cmake --build build --config Release --target speedo_designer
 ```
 

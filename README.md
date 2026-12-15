@@ -11,7 +11,7 @@ A free, open-source speedometer for GTA VI story mode. Designed for Windows and 
 - Automatic settings saving and hiding when on foot.
 
 ## Install
-1. Download the experimental mod from the [verified candidate list](docs/experimental-validation.md). GitHub Actions may wrap the inner ZIP in a second archive.
+1. Read the [experimental validation and distribution notes](docs/experimental-validation.md) before obtaining a package. New GPL binary downloads are on hold; CI audit artifacts are not installable mod packages. Use only an authorized package matching your host and game build. GitHub Actions may wrap an older installable ZIP in a second archive.
 2. Extract the `lards-speedo` folder into your compatible ModSDK host's mods directory.
 3. Verify compatibility before enabling the mod through the host, then launch story mode.
 
@@ -27,7 +27,7 @@ Requires a compatible ModSDK 1.6 host and game build `1794606036`. The experimen
 | Up / Down + Enter | Select and save |
 | Escape / F11 while selecting | Close list without changing theme |
 
-To configure units, size or opacity before the first launch, copy `speedo.conf.example` to `speedo.conf` inside the mod folder. Edit with the host closed. If no config exists, the mod uses defaults and creates a config after an explicit changed-position save or theme selection. Opening F11 or losing focus also finishes active movement and saves any changed position.
+To configure units, size or opacity before the first launch, copy the packaged `speedo.conf.example` (source checkout: `config/speedo.conf.example`) to `speedo.conf` inside the mod folder. Edit with the host closed. If no config exists, the mod uses defaults and creates a config after an explicit changed-position save or theme selection. Opening F11 or losing focus also finishes active movement and saves any changed position.
 
 ## Import speedometers
 1. Copy a downloaded `.speedo` file into `lards-speedo/themes/`. Use a name such as `My-Speedometer.speedo` (letters, numbers, hyphens or underscores).

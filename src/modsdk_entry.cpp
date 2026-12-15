@@ -125,9 +125,11 @@ void on_draw(void* user){
             draw_imgui(frame.layout,frame.viewport);
             return;
         }
-        // Retain the last drawing on mailbox contention, but never acquire
-        // new modal capture based on a snapshot we could not refresh.
+        // The selector is not drawn on contention. Do not retain keyboard
+        // capture for an invisible menu or accept keys on a stale snapshot.
         if(!frame.ui_current){
+            s.input_allowed.store(false,std::memory_order_release);
+            s.capture(false);
             draw_imgui(frame.layout,frame.viewport);
             return;
         }
@@ -194,8 +196,10 @@ MODSDK_EXPORT int modsdk_mod_load(const modsdk_api* api,modsdk_mod* self){
         const auto start=s.runtime.initialize();
         if(start.selection==SelectionResult::invalid)
             return reject("Speedometer load refused: initial theme selection invalid");
-        if(start.config!=ConfigResult::ok&&start.config!=ConfigResult::missing)
+        if(start.config==ConfigResult::invalid)
             s.log(MODSDK_LOG_WARN,"Invalid configuration; using defaults");
+        else if(start.config==ConfigResult::io_error)
+            s.log(MODSDK_LOG_WARN,"Configuration unreadable or unsafe; using defaults");
         if(start.catalog!=CatalogStatus::ok&&start.catalog!=CatalogStatus::missing)
             s.log(MODSDK_LOG_WARN,"Speedometer startup theme catalog reported a problem");
         if(start.rejected_themes)

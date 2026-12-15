@@ -4,12 +4,12 @@ Status: experimental, feature frozen, no game validation yet. Do not promote mai
 
 ## Verified evidence
 
-- Mod build c104a9653ca1f06513c84e3f2aa534e64faeaad8: [SDK adapter and package audit](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900136), [core checks](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855900099).
-- Subsequent UI recovery regression tests: [Windows/Linux core checks](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48856100368).
-- Standalone designer: [Windows/Linux interactive smoke and package checks](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48855480535). Native file dialogs and actual mouse dragging are not covered.
+- Mod build c104a9653ca1f06513c84e3f2aa534e64faeaad8: [SDK adapter and package audit](https://github.com/larbob1/Lards-Speedometer/actions/runs/48855900136), [core checks](https://github.com/larbob1/Lards-Speedometer/actions/runs/48855900099).
+- Subsequent UI recovery regression tests: [Windows/Linux core checks](https://github.com/larbob1/Lards-Speedometer/actions/runs/48856100368).
+- Standalone designer: [Windows/Linux interactive smoke and package checks](https://github.com/larbob1/Lards-Speedometer/actions/runs/48855480535). Native file dialogs and actual mouse dragging are not covered.
 - Synthetic render performance is documented in [integration notes](integration.md); it is not an in-game benchmark.
 - Exact candidate links and hashes: [experimental validation](experimental-validation.md).
-- Documentation-triggered rebuild at `8b12e7a0cf07fe50c2ee637a0a599b64c91d5eda`: [SDK/package audit](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48856327776), [core checks](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48856327623), both passed. [Mod ZIP](https://github.com/larbob1/Lards-Speedometer-/actions/runs/48856327776/artifacts/16561560534); inner ZIP SHA-256 `5c57f5114672fe7231cbf04c89eefa76be4b7fe6c97d4e213050602b158489d4`; DLL SHA-256 `db455263ce8e00b5b74f72f150093569bd4ccbf36baf564a59d3f36229e5b4fc`. No runtime source change from the earlier candidate.
+- Documentation-triggered rebuild at `8b12e7a0cf07fe50c2ee637a0a599b64c91d5eda`: [SDK/package audit](https://github.com/larbob1/Lards-Speedometer/actions/runs/48856327776), [core checks](https://github.com/larbob1/Lards-Speedometer/actions/runs/48856327623), both passed. [Mod ZIP](https://github.com/larbob1/Lards-Speedometer/actions/runs/48856327776/artifacts/16561560534); inner ZIP SHA-256 `5c57f5114672fe7231cbf04c89eefa76be4b7fe6c97d4e213050602b158489d4`; DLL SHA-256 `db455263ce8e00b5b74f72f150093569bd4ccbf36baf564a59d3f36229e5b4fc`. No runtime source change from the earlier candidate.
 - Core checks also passed after the README update at run 48859215301. Public main contains installation documentation, not a stable code promotion.
 
 ## Release gates
