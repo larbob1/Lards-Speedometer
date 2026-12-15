@@ -88,6 +88,7 @@ inline bool parse_custom_theme(std::string_view input,CustomTheme& output,std::s
     if(error_line)*error_line=1;
     std::size_t line_number=0;
     if(input.size()>8192)return false;
+    if(input.substr(0,3)=="\xEF\xBB\xBF")input.remove_prefix(3);
     CustomTheme candidate;
     bool version=false,range=false;
     while(!input.empty()){

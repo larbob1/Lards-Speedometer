@@ -3,6 +3,13 @@
 #include "preferences.hpp"
 #include "theme_catalog.hpp"
 #include <chrono>
+#include <array>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
 #include <istream>
 #include <ostream>
 

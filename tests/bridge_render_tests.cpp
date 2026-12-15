@@ -1,6 +1,18 @@
 #include "lards_speedo/bridge.hpp"
 #include "lards_speedo/render.hpp"
 #include <iostream>
+#include <future>
+#include <thread>
+
+namespace lards_speedo {
+struct BridgeTestAccess {
+    static void hold(Bridge& bridge,std::promise<void>& locked,std::future<void>& release){
+        std::lock_guard<std::mutex> lock(bridge.mutex_);
+        locked.set_value();
+        release.wait();
+    }
+};
+}
 
 using namespace lards_speedo;
 using namespace std::chrono_literals;
@@ -74,5 +86,20 @@ int main(){
     Sink restored;
     render(b.frame(t+800ms),{},restored);
     check(restored.arcs==2 && restored.texts==2,"restore selected built-in");
+    // A different thread owns the publication lock while rendering proceeds.
+    Bridge contended;
+    contended.tick(t,read);
+    check(contended.frame(t).count>0,"initial visible frame");
+    std::promise<void> locked,release;
+    auto locked_future=locked.get_future();
+    auto release_future=release.get_future();
+    std::thread producer([&]{BridgeTestAccess::hold(contended,locked,release_future);});
+    locked_future.wait();
+    check(contended.frame(t+49ms).count>0,"contention retains fresh drawing");
+    check(contended.frame(t+250ms).count==0,"contention does not keep stale telemetry visible");
+    release.set_value();
+    producer.join();
+    contended.tick(t+300ms,read);
+    check(contended.frame(t+300ms).count>0,"fresh publication restores drawing");
     return failures?1:0;
 }

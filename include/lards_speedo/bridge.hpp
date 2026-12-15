@@ -50,10 +50,11 @@ public:
     // Only the render thread uses the returned reference, until its next frame.
     const Layout& frame(Time now) {
         std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
-        if (!lock.owns_lock()) return empty_;
+        // Use only render-owned state on contention, and still expire stale telemetry.
+        if (!lock.owns_lock()) return session_.frame(now,render_settings_);
         const auto sample = sample_;
         const auto time = time_;
-        const auto settings = settings_;
+        render_settings_ = settings_;
         const bool published = published_;
         // Copy the bounded design only when its selection changes.
         const bool changed = custom_dirty_;
@@ -65,9 +66,10 @@ public:
         lock.unlock();
         if (published) session_.accept(sample,time);
         else session_.invalidate();
-        return session_.frame(now,settings);
+        return session_.frame(now,render_settings_);
     }
 private:
+    friend struct BridgeTestAccess; // deterministic contention regression test
     bool started_ = false;
     Time last_tick_{};
     std::mutex mutex_;
@@ -78,6 +80,6 @@ private:
     std::optional<CustomTheme> custom_;
     bool custom_dirty_ = false;
     Session session_{};
-    const Layout empty_{};
+    Settings render_settings_{}; // render thread only
 };
 } // namespace lards_speedo

@@ -2,6 +2,8 @@
 #include "render.hpp"
 #include "theme_filename.hpp"
 #include <utility>
+#include <algorithm>
+#include <cmath>
 #include <charconv>
 #include <string>
 #include <string_view>
@@ -54,6 +56,7 @@ inline bool parse_unsigned(std::string_view s,unsigned& value) noexcept {
 // Missing optional keys take defaults. Unknown/duplicate keys are rejected.
 inline bool parse_preferences(std::string_view input,Preferences& output) {
     if(input.size()>4096)return false;
+    if(input.substr(0,3)=="\xEF\xBB\xBF")input.remove_prefix(3);
     Preferences candidate;
     unsigned seen=0;
     while(!input.empty()) {

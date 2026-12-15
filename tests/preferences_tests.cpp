@@ -17,7 +17,10 @@ int main(){
         p.display.theme=theme;
         check(parse_preferences(serialize_preferences(p),q)&&q.display.theme==theme,"theme round trip");
     }
+    check(parse_preferences(std::string("\xEF\xBB\xBF")+saved,q)&&serialize_preferences(q)==saved,"leading UTF-8 BOM accepted");
     const auto prior=serialize_preferences(q);
+    check(!parse_preferences("version=1\n\xEF\xBB\xBFunit=mph",q)&&serialize_preferences(q)==prior,"interior BOM rejected transactionally");
+    check(!parse_preferences(std::string("\xEF\xBB\xBF")+std::string(4094,'x'),q),"BOM counts toward byte budget");
     for(auto invalid:{"","version=2","version=1\nunit=bad","version=1\nscale_percent=0",
         "version=1\nopacity_percent=101","version=1\nx_percent=-1","version=1\nx_percent=99999999999999",
         "version=1\nunit=mph\nunit=kmh","version=1\nunknown=1","version=1\nx_percent=1x"}){

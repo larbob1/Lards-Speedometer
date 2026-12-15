@@ -17,6 +17,9 @@ int main(){
         "needle 100 60 40 135 270 2 ff5555ff\nline 10 10 20 20 1 ffffffff\n"
         "text 100 10 12 ffffffff MY GAUGE\nspeed 100 50 40 ffffffff\nunit 100 75 12 ffffffff\n";
     check(parse_custom_theme(good,t)&&t.count==9,"all layer kinds parsed");
+    check(parse_custom_theme(std::string("\xEF\xBB\xBF")+good,t)&&t.count==9,"leading UTF-8 BOM accepted");
+    check(!parse_custom_theme("version 1\n\xEF\xBB\xBFspeed 100 50 40 ffffffff\n",t)&&t.count==9,"interior BOM rejected transactionally");
+    check(!parse_custom_theme(std::string("\xEF\xBB\xBF")+std::string(8190,'x'),t),"BOM counts toward byte budget");
     auto mid=make_custom_layout({true,50,Unit::mph,Theme::minimal},t);
     check(mid.count==9,"nine draw commands");
     check(mid.commands[1].a==80,"half width bar");
