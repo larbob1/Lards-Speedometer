@@ -60,7 +60,14 @@ public:
         }
         for(unsigned i=0;i<count;++i){
             if(recovering())return;
-            handle(batch[i]);
+            try{
+                handle(batch[i]);
+            }catch(...){
+                // A partial batch may have changed modal state. Discard all
+                // remaining and concurrently queued keys through a reset.
+                request_reset();
+                throw;
+            }
         }
     }
 private:

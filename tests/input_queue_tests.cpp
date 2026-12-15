@@ -90,5 +90,17 @@ int main(){
     if(events!=std::vector<ControlKey>{ControlKey::up}||!epochs.recovering())return 29;
     events.clear();epochs.drain([&](ControlKey k){events.push_back(k);});
     if(events!=std::vector<ControlKey>{ControlKey::focus_lost}||epochs.recovering())return 30;
+    InputQueue failed;
+    failed.push(ControlKey::f4);failed.push(ControlKey::right);
+    try{
+        failed.drain([&](ControlKey){failed.push(ControlKey::f11);throw 1;});
+        return 31;
+    }catch(int){}
+    if(!failed.recovering()||failed.push(ControlKey::enter))return 32;
+    events.clear();failed.drain([&](ControlKey k){events.push_back(k);});
+    if(events!=std::vector<ControlKey>{ControlKey::focus_lost}||failed.recovering())return 33;
+    if(!failed.push(ControlKey::f4))return 34;
+    events.clear();failed.drain([&](ControlKey k){events.push_back(k);});
+    if(events!=std::vector<ControlKey>{ControlKey::f4})return 35;
     return 0;
 }

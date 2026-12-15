@@ -101,5 +101,15 @@ int main(){
     producer.join();
     contended.tick(t+300ms,read);
     check(contended.frame(t+300ms).count>0,"fresh publication restores drawing");
+    Bridge recovering;
+    recovering.tick(t,read);
+    check(recovering.frame(t).count>0,"visible before query exception");
+    bool threw=false;
+    try{recovering.tick(t+50ms,[]()->Telemetry{throw 1;});}
+    catch(int){threw=true;}
+    check(threw,"query exception reaches adapter recovery");
+    check(recovering.frame(t+50ms).count==0,"query exception invalidates prior telemetry");
+    recovering.tick(t+51ms,read);
+    check(recovering.frame(t+51ms).count>0,"first recovery sample is not throttled");
     return failures?1:0;
 }

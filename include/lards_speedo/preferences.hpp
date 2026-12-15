@@ -29,8 +29,8 @@ inline Viewport viewport_for(const Preferences& p,float width,float height) noex
     if(!valid_preferences(p)||!std::isfinite(width)||!std::isfinite(height)||width<=0||height<=0)
         return {0,0,1,0};
     const float scale=std::min({p.scale_percent/100.0f,width/200.0f,height/120.0f});
-    return {std::max(0.0f,width-200*scale)*p.x_percent/100.0f,
-            std::max(0.0f,height-120*scale)*p.y_percent/100.0f,
+    return {std::max(0.0f,width-200*scale)*(p.x_percent/100.0f),
+            std::max(0.0f,height-120*scale)*(p.y_percent/100.0f),
             scale,p.opacity_percent/100.0f};
 }
 inline constexpr std::string_view theme_key(Theme t) noexcept {

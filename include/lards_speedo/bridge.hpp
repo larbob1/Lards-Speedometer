@@ -11,14 +11,23 @@ public:
     template<class Read>
     void tick(Time now, Read&& read) {
         if (started_ && now >= last_tick_ && now-last_tick_ < Session::sample_period) return;
-        last_tick_ = now;
-        started_ = true;
-        // Read must return an invalid sample on a host query failure.
-        const Telemetry sample = read();
+        // A thrown query must invalidate the previous reading, rather than
+        // refresh its lifetime or suppress the next recovery attempt.
+        Telemetry sample{};
+        try {
+            sample = read();
+        } catch (...) {
+            started_ = false;
+            std::lock_guard<std::mutex> lock(mutex_);
+            published_ = false;
+            throw;
+        }
         std::lock_guard<std::mutex> lock(mutex_);
         sample_ = sample;
         time_ = now;
         published_ = true;
+        last_tick_ = now;
+        started_ = true;
     }
     void set_settings(Settings settings) {
         std::lock_guard<std::mutex> lock(mutex_);

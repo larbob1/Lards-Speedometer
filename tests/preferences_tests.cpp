@@ -36,6 +36,8 @@ int main(){
     check(tiny.x==0 && tiny.y==0 && tiny.scale==0.5f,"small display fit");
     check(viewport_for(p,0,1080).opacity==0,"invalid dimensions hidden");
     check(viewport_for(p,std::numeric_limits<float>::infinity(),1080).opacity==0,"nonfinite dimensions hidden");
+    const auto huge=viewport_for(p,std::numeric_limits<float>::max(),std::numeric_limits<float>::max());
+    check(std::isfinite(huge.x)&&std::isfinite(huge.y),"finite dimensions cannot overflow viewport anchors");
     p.scale_percent=201;
     check(serialize_preferences(p).empty(),"invalid serialization");
     return failures?1:0;
