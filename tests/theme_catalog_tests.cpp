@@ -31,6 +31,7 @@ int main(){
     const bool symlink_created=!ec;
     check(catalog.refresh(themes)==CatalogStatus::ok,"scan succeeds");
     check(catalog.entries().size()==1&&catalog.find("Community.speedo"),"only valid top-level theme");
+    check(catalog.rejected_count()==2,"invalid and oversized themes counted");
     if(symlink_created)check(!catalog.find("linked.speedo"),"symlink ignored");
     for(auto name:{"../x.speedo","a/b.speedo","a\\b.speedo","CON.speedo","com1.speedo","a.b.speedo","a.exe","a speedo.speedo"})
         check(!valid_theme_filename(name),"unsafe filename rejected");
@@ -57,8 +58,11 @@ int main(){
     bridge.tick(t,[]{return Telemetry{20,true,true};});
     check(bridge.frame(t).count==2&&std::string_view(bridge.frame(t).commands[1].label.data())=="COMMUNITY","community theme displayed");
     check(catalog.refresh(root/"outside.speedo")==CatalogStatus::unsafe_root&&catalog.entries().size()==1,"failed refresh preserves catalog");
+    check(catalog.rejected_count()==2,"failed scan preserves diagnostic snapshot");
+    fs::remove(themes/"broken.speedo");fs::remove(themes/"large.speedo");
     fs::remove(themes/"Community.speedo");
     check(catalog.refresh(themes)==CatalogStatus::ok&&catalog.entries().empty(),"deleted theme absent");
+    check(catalog.rejected_count()==0,"successful clean refresh clears diagnostics");
     check(std::string_view(bridge.frame(t).commands[1].label.data())=="COMMUNITY","active theme owned independently");
     bridge.clear_custom_theme();
     check(bridge.frame(t).count==2&&std::string_view(bridge.frame(t).commands[1].label.data())=="MPH","built-in restored");

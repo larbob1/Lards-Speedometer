@@ -6,12 +6,14 @@ struct StartupResult {
     ConfigResult config;
     CatalogStatus catalog;
     SelectionResult selection;
+    std::size_t rejected_themes=0;
 };
 struct KeyResult {
     bool changed=false;
     bool save_attempted=false;
     bool saved=false;
     std::optional<CatalogStatus> refresh;
+    std::size_t rejected_themes=0;
 };
 struct RuntimeFrame {
     const Layout& layout;
@@ -31,14 +33,16 @@ public:
         const auto catalog=catalog_.refresh(root_/"themes");
         const auto selection=restore_selection(bridge_,preferences_,catalog_);
         mailbox_.publish(make_ui_snapshot(controls_,preferences_,&catalog_));
-        return {config,catalog,selection};
+        return {config,catalog,selection,catalog_.rejected_count()};
     }
     KeyResult key(ControlKey key){
         KeyResult result;
         const bool was_open=controls_.selector_open();
         const auto old_highlight=controls_.highlighted();
-        if(key==ControlKey::f11&&!was_open)
+        if(key==ControlKey::f11&&!was_open){
             result.refresh=catalog_.refresh(root_/"themes");
+            result.rejected_themes=catalog_.rejected_count();
+        }
         const auto action=controls_.handle(key,preferences_,bridge_,catalog_);
         result.changed=action.changed||was_open!=controls_.selector_open()||
             old_highlight!=controls_.highlighted();

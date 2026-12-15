@@ -53,6 +53,8 @@ void on_tick(void* user){
             if(r.save_attempted&&!r.saved)s.log(MODSDK_LOG_WARN,"Speedometer configuration could not be saved");
             if(r.refresh&&*r.refresh!=CatalogStatus::ok&&*r.refresh!=CatalogStatus::missing)
                 s.log(MODSDK_LOG_WARN,"Speedometer theme refresh reported a problem; inspect the themes directory");
+            if(r.refresh&&r.rejected_themes)
+                s.log(MODSDK_LOG_WARN,"Speedometer skipped invalid or unreadable custom themes");
         });
         const auto now=Clock::now();
         if(const auto retry=s.runtime.retry_save(now);retry){
@@ -196,6 +198,8 @@ MODSDK_EXPORT int modsdk_mod_load(const modsdk_api* api,modsdk_mod* self){
             s.log(MODSDK_LOG_WARN,"Invalid configuration; using defaults");
         if(start.catalog!=CatalogStatus::ok&&start.catalog!=CatalogStatus::missing)
             s.log(MODSDK_LOG_WARN,"Speedometer startup theme catalog reported a problem");
+        if(start.rejected_themes)
+            s.log(MODSDK_LOG_WARN,"Speedometer skipped invalid or unreadable custom themes");
         if(start.selection==SelectionResult::builtin_fallback)
             s.log(MODSDK_LOG_WARN,"Speedometer custom theme unavailable; using built-in fallback");
         // Once any registration is attempted, keep the callback context alive

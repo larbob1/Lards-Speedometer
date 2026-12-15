@@ -19,6 +19,7 @@ class ThemeCatalog {
 public:
     static constexpr std::size_t max_entries=128;
     static constexpr std::size_t max_scan=1024;
+    std::size_t rejected_count() const noexcept{return rejected_;}
     const std::vector<CatalogEntry>& entries() const noexcept{return entries_;}
     const std::vector<std::string>& conflicts() const noexcept{return conflicts_;}
     const CatalogEntry* find(std::string_view filename) const noexcept {
@@ -34,14 +35,14 @@ public:
         auto status=fs::symlink_status(root,ec);
         if(status.type()==fs::file_type::not_found&&
             (!ec||ec==std::errc::no_such_file_or_directory)){
-            entries_.clear();conflicts_.clear();return CatalogStatus::missing;
+            entries_.clear();conflicts_.clear();rejected_=0;return CatalogStatus::missing;
         }
         if(ec)return CatalogStatus::io_error;
         if(!fs::is_directory(status)||fs::is_symlink(status))return CatalogStatus::unsafe_root;
         std::vector<CatalogEntry> next;
         fs::directory_iterator it(root,ec),end;
         if(ec)return CatalogStatus::io_error;
-        std::size_t scanned=0;
+        std::size_t scanned=0,rejected=0;
         while(it!=end){
             if(++scanned>max_scan)return CatalogStatus::budget_exceeded;
             const auto path=it->path();
@@ -56,7 +57,7 @@ public:
                     if(file&&import_theme(file,theme)){
                         if(next.size()>=max_entries)return CatalogStatus::budget_exceeded;
                         next.push_back({filename,theme});
-                    }
+                    }else ++rejected;
                 }
             }
             it.increment(ec);
@@ -76,10 +77,11 @@ public:
             else for(auto k=i;k<j;++k)conflicts.push_back(next[k].filename);
             i=j;
         }
-        entries_.swap(unique);conflicts_.swap(conflicts);
+        entries_.swap(unique);conflicts_.swap(conflicts);rejected_=rejected;
         return conflicts_.empty()?CatalogStatus::ok:CatalogStatus::name_conflict;
     }
 private:
+    std::size_t rejected_=0;
     std::vector<CatalogEntry> entries_;
     std::vector<std::string> conflicts_;
 };
