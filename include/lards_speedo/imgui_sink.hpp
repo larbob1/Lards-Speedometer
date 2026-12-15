@@ -60,11 +60,13 @@ inline void draw_imgui(const Layout& layout,const Viewport& viewport) {
         render(layout,viewport,sink);
     }
 }
-inline void draw_selector_imgui(const UiSnapshot& ui,float width,float height) {
-    if(!ui.selector_open||!ImGui::GetCurrentContext())return;
+inline bool draw_selector_imgui(const UiSnapshot& ui,float width,float height) {
+    if(!selector_drawable(ui,width,height)||!ImGui::GetCurrentContext()||!ImGui::GetFont())return false;
     if(auto* draw=ImGui::GetForegroundDrawList()) {
         ImGuiSink sink(*draw);
         render_selector(ui,width,height,sink);
+        return true;
     }
+    return false;
 }
 } // namespace lards_speedo

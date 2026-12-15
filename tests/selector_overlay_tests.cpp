@@ -46,6 +46,13 @@ int main(){
     mailbox.publish(make_ui_snapshot(c,p));
     check(mailbox.read_current(snapshot)&&snapshot.selector_open,
         "current reader receives next publication");
+    check(selector_drawable(snapshot,1920,1080),"valid selector permits drawing");
+    auto malformed=snapshot;malformed.count=0;
+    check(!selector_drawable(malformed,1920,1080),"empty selector cannot acquire input");
+    malformed.count=malformed.rows.size()+1;
+    check(!selector_drawable(malformed,1920,1080),"oversized selector cannot acquire input");
+    malformed=snapshot;malformed.selector_open=false;
+    check(!selector_drawable(malformed,1920,1080),"closed selector cannot acquire input");
     Recorder r;r.width=1920;r.height=1080;render_selector(snapshot,r.width,r.height,r);
     check(r.rects==2&&r.texts==10&&r.highlights==1&&r.geometry_ok&&r.full_name,"bounded renderer and full name");
     Recorder tiny;tiny.width=100;tiny.height=80;render_selector(snapshot,tiny.width,tiny.height,tiny);
@@ -59,6 +66,7 @@ int main(){
         {{nan,1080}},{{1920,nan}},{{1920,inf}}
     }}){
         check(!usable_modal_viewport(dims[0],dims[1]),"invalid display must refuse modal capture");
+        check(!selector_drawable(snapshot,dims[0],dims[1]),"invalid viewport refuses selector drawing");
         Recorder invalid;render_selector(snapshot,dims[0],dims[1],invalid);
         check(invalid.texts==0&&invalid.rects==0,"invalid viewport emits no selector draws");
     }

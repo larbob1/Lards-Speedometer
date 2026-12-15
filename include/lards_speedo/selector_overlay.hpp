@@ -84,13 +84,16 @@ private:
 inline bool usable_modal_viewport(float width,float height) noexcept {
     return std::isfinite(width)&&std::isfinite(height)&&width>=80&&height>=80;
 }
+inline bool selector_drawable(const UiSnapshot& ui,float width,float height) noexcept {
+    return ui.selector_open&&ui.count>0&&ui.count<=ui.rows.size()&&
+        usable_modal_viewport(width,height);
+}
 // Draw only the visible slice. Sink text_fit draws centered text with a
 // maximum width, preserving long filenames. No file I/O, allocations or
 // input processing in this dispatcher. Closed selector emits no commands.
 template<class Sink>
 void render_selector(const UiSnapshot& ui,float width,float height,Sink& sink){
-    if(!ui.selector_open||ui.count==0||ui.count>ui.rows.size()||
-        !usable_modal_viewport(width,height))return;
+    if(!selector_drawable(ui,width,height))return;
     constexpr float base_width=620,base_row=30,footer=34,pad=12;
     const float header=ui.conflict[0]?72.0f:42.0f;
     const float base_height=header+footer+base_row*static_cast<float>(ui.count);

@@ -6,6 +6,7 @@
 #include "lards_speedo/callback_recovery.hpp"
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <cstring>
 
 namespace {
@@ -22,6 +23,7 @@ struct State {
     ModSdkSpeed speed;
     InputQueue input;
     CallbackRecovery tick_recovery; // script thread only
+    CallbackRecovery frame_recovery; // presentation thread only
     std::atomic<bool> ready{false};
     std::atomic<std::int64_t> heartbeat{-1};
     bool captured=false; // presentation thread only
@@ -85,6 +87,7 @@ void on_draw(void* user){
             s.capture(false);
             return;
         }
+        if(!s.frame_recovery.can_attempt(Clock::now()))return;
         const auto beat=s.heartbeat.load(std::memory_order_acquire);
         const auto now=milliseconds();
         if(!s.ready.load(std::memory_order_acquire)||beat<0||now-beat>500||!ImGui::GetCurrentContext()){
@@ -107,7 +110,25 @@ void on_draw(void* user){
         s.reset_sent=false;
         const auto before=s.input.reset_epoch();
         const bool was_recovering=s.input.recovering();
-        const auto frame=s.runtime.frame(Clock::now(),io.DisplaySize.x,io.DisplaySize.y);
+        // Snapshot preparation does not mutate ImGui. It can safely retry
+        // after an input reset; exceptions during actual drawing cannot.
+        std::optional<RuntimeFrame> prepared;
+        try{
+            prepared.emplace(s.runtime.frame(Clock::now(),io.DisplaySize.x,io.DisplaySize.y));
+        }catch(...){
+            s.input_allowed.store(false,std::memory_order_release);
+            s.capture(false);
+            s.await_closed_ui=true;
+            s.enqueue(ControlKey::focus_lost);
+            if(s.frame_recovery.failed(Clock::now()))
+                s.log(MODSDK_LOG_WARN,"Speedometer frame preparation failed; attempting bounded recovery");
+            else{
+                s.ready.store(false,std::memory_order_release);
+                s.log(MODSDK_LOG_ERROR,"Speedometer frame recovery exhausted; disabled until restart");
+            }
+            return;
+        }
+        const auto& frame=*prepared;
         const auto after=s.input.reset_epoch();
         if(before!=after||after!=s.observed_reset||was_recovering)s.await_closed_ui=true;
         s.observed_reset=after;
@@ -133,6 +154,22 @@ void on_draw(void* user){
             draw_imgui(frame.layout,frame.viewport);
             return;
         }
+        // Draw first so a missing foreground list or font cannot leave an
+        // invisible selector holding the game's input.
+        draw_imgui(frame.layout,frame.viewport);
+        if(frame.ui.selector_open&&!draw_selector_imgui(frame.ui,io.DisplaySize.x,io.DisplaySize.y)){
+            s.input_allowed.store(false,std::memory_order_release);
+            s.capture(false);
+            s.await_closed_ui=true;
+            s.enqueue(ControlKey::focus_lost);
+            return;
+        }
+        if(!s.ready.load(std::memory_order_acquire)||s.input.recovering()||s.input.reset_epoch()!=after){
+            s.input_allowed.store(false,std::memory_order_release);
+            s.capture(false);
+            s.await_closed_ui=true;
+            return;
+        }
         s.input_allowed.store(true,std::memory_order_release);
         s.capture(modal);
         // Use the host's captured ImGui input only while this mod's UI is open.
@@ -146,8 +183,6 @@ void on_draw(void* user){
             key(ImGuiKey_Escape,ControlKey::escape); // emergency exit from either modal
             if(frame.ui.selector_open)key(ImGuiKey_Enter,ControlKey::enter);
         }
-        draw_imgui(frame.layout,frame.viewport);
-        draw_selector_imgui(frame.ui,io.DisplaySize.x,io.DisplaySize.y);
     }catch(...){
         s.input_allowed.store(false,std::memory_order_release);
         s.capture(false);

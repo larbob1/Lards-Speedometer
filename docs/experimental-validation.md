@@ -10,7 +10,7 @@ This guide is copied into candidate packages as EXPERIMENTAL.md. For any authori
 
 For the existing malfunction, collect the read-only triage information in [local-test-report.md](local-test-report.md) before loading a new binary. Do not reuse historic builds as evidence of acceptance for the current source.
 
-The earlier binary audit verified imgui.dll (host provided) and KERNEL32.dll imports, without Qt. The named completed build passed the same audit gate; newer source must be verified separately. No hot-unload support. Exact-header tests confirm the capture function returns void, but do not demonstrate capture behavior or loader cleanup after a rejected registration. Host compatibility, input release, cleanup and actual FPS remain unverified.
+The earlier binary audit verified imgui.dll (host provided) and KERNEL32.dll imports, without Qt. The named completed build passed the same audit gate; newer source must be verified separately. No hot-unload support. The host-neutral filesystem worker remains inactive in the DLL until safe shutdown can be established. Frame preparation failures can retry within the bounded callback budget, but exceptions during actual ImGui operations still disable the adapter. Exact-header tests confirm the capture function returns void, but do not demonstrate capture behavior or loader cleanup after a rejected registration. Host compatibility, input release, cleanup and actual FPS remain unverified.
 
 ## Handoff order
 
